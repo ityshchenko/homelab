@@ -1,0 +1,72 @@
+---
+# Authentik LDAP outpost — exposes Authentik's user directory as an LDAP server.
+# Apps like Jellyfin bind here to validate username/password natively.
+#
+# Base DN:    DC=ldap,DC=goauthentik,DC=io
+# User search: OU=users,DC=ldap,DC=goauthentik,DC=io
+# Bind user:  CN=<username>,OU=users,DC=ldap,DC=goauthentik,DC=io
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: authentik-ldap-outpost
+  namespace: authentik
+  labels:
+    app: authentik-ldap-outpost
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: authentik-ldap-outpost
+  template:
+    metadata:
+      labels:
+        app: authentik-ldap-outpost
+    spec:
+      containers:
+        - name: ldap
+          image: ghcr.io/goauthentik/ldap:2026.8.7
+          env:
+            - name: AUTHENTIK_HOST
+              value: http://authentik-server.authentik.svc.cluster.local
+            - name: AUTHENTIK_INSECURE
+              value: "true"
+            - name: AUTHENTIK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: authentik-ldap-outpost-token
+                  key: token
+            - name: AUTHENTIK_OUTPOST_ID
+              value: "c7764462-8309-4b7f-96a5-2df7ed9267c7"
+          ports:
+            - containerPort: 3389
+              name: ldap
+            - containerPort: 6636
+              name: ldaps
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: authentik-ldap
+  namespace: authentik
+  labels:
+    app: authentik-ldap-outpost
+spec:
+  type: ClusterIP
+  selector:
+    app: authentik-ldap-outpost
+  ports:
+    - name: ldap
+      port: 389
+      targetPort: 3389
+      protocol: TCP
+    - name: ldaps
+      port: 636
+      targetPort: 6636
+      protocol: TCP
