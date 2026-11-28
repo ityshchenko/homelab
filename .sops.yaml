@@ -8,4 +8,4 @@
 creation_rules:
   - path_regex: \.enc\.yaml$
     encrypted_regex: ^(data|stringData)$
-    age: age1fdfwmf2gwvtwanpxmws5zjzesch2ksclmkc9y2jaq7r347g4p9dq4t7jjy
+    age: age1h308cwuv92g72wuve4k8l6fclk8q3s733t4hxfuqykn2elsr4sxqz04g2h
