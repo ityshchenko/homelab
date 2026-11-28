@@ -47,7 +47,7 @@ works standalone) wrapped by an Argo CD `Application`.
 | Host                                  | Service        | Auth                      |
 | ------------------------------------- | -------------- | ------------------------- |
 | `homeassistant-homelab.gooddev.space` | Home Assistant | HA native login           |
-| `jellyfin-homelab.gooddev.space`      | Jellyfin       | Authentik forward-auth¹   |
+| `jellyfin-homelab.gooddev.space`      | Jellyfin       | Authentik OIDC SSO + Quick Connect (TV) |
 | `qbittorrent-homelab.gooddev.space`   | qBittorrent    | Authentik forward-auth¹   |
 | `z2m-homelab.gooddev.space`           | Zigbee2MQTT    | Authentik forward-auth¹   |
 | `auth-homelab.gooddev.space`          | Authentik      | (the IdP itself)          |
