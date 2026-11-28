@@ -1,0 +1,9 @@
+# Enable the KSOPS exec plugin for every Kustomize build the repo-server runs,
+# so leaves with `generators: [secret-generator.yaml]` (kind: ksops) decrypt
+# their *.enc.yaml at manifest-generation time.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+data:
+  kustomize.buildOptions: --enable-alpha-plugins --enable-exec
