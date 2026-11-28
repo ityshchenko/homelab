@@ -16,40 +16,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install kustomize + ksops
+      - name: Install kustomize
         run: |
-          # kustomize
           curl -sSfL https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh | bash
           sudo mv kustomize /usr/local/bin/
-          # ksops (for the encrypted-secret leaves)
-          KSOPS_VERSION=v4.5.1
-          curl -sSfL "https://github.com/viaduct-ai/kustomize-sops/releases/download/${KSOPS_VERSION}/ksops_${KSOPS_VERSION#v}_Linux_x86_64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin ksops
 
-      - name: Build leaves without secrets
+      # Build every kustomize leaf. Leaves with a KSOPS generator can't fully
+      # render without the age key (not in CI), so for those we validate the
+      # encrypted file + generator are well-formed and build everything else.
+      # Categorization is automatic (presence of secret-generator.yaml), so
+      # adding a secret to a leaf never silently breaks this.
+      - name: Build leaves
         run: |
           set -e
-          for d in apps/home-assistant apps/mosquitto apps/zigbee2mqtt apps/qbittorrent apps/jellyfin \
-                   infrastructure/multus infrastructure/macvlan; do
-            echo "::group::kustomize build $d"
-            kustomize build "$d"
-            echo "::endgroup::"
+          leaves=$(find apps infrastructure platform -name kustomization.yaml -not -path '*/\.*' -exec dirname {} \; | sort -u)
+          for d in $leaves; do
+            if [ -f "$d/secret-generator.yaml" ]; then
+              echo "::group::structure-check (KSOPS) $d"
+              test -f "$d/secret.enc.yaml" || { echo "missing $d/secret.enc.yaml"; exit 1; }
+              grep -q 'ENC\[' "$d/secret.enc.yaml" || { echo "$d/secret.enc.yaml is NOT encrypted!"; exit 1; }
+              echo "ok (encrypted secret + generator present)"
+              echo "::endgroup::"
+            else
+              echo "::group::kustomize build $d"
+              kustomize build "$d"
+              echo "::endgroup::"
+            fi
           done
 
       - name: Build app-of-apps
         run: kustomize build bootstrap/apps
-
-      # NOTE: leaves with SOPS secrets (cert-manager, cloudflared) need the age
-      # private key to fully render. CI validates their structure only — it does
-      # NOT have the decryption key. We assert the generator + encrypted file exist.
-      - name: Check encrypted-secret leaves are well-formed
-        run: |
-          set -e
-          for d in infrastructure/cert-manager infrastructure/cloudflared; do
-            test -f "$d/secret.enc.yaml" || { echo "missing $d/secret.enc.yaml"; exit 1; }
-            test -f "$d/secret-generator.yaml" || { echo "missing $d/secret-generator.yaml"; exit 1; }
-            grep -q 'ENC\[' "$d/secret.enc.yaml" || { echo "$d/secret.enc.yaml is NOT encrypted!"; exit 1; }
-          done
 
   secret-scan:
     runs-on: ubuntu-latest
