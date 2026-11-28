@@ -26,6 +26,15 @@ spec:
       labels:
         app: cloudflared
     spec:
+      # Spread the 2 replicas across nuc-01 and rpi5 (soft: both fall back to one
+      # node if the other is down).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: cloudflared
       containers:
         - name: cloudflared
           image: cloudflare/cloudflared:latest
