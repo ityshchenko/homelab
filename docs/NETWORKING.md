@@ -22,7 +22,7 @@ The following NetworkAttachmentDefinitions are configured in namespaces `default
 |---|---|---|---|---|
 | `macvlan-eno1` | `eno1` | `192.168.88.200-240` | Local subnet | Direct LAN IP on management network |
 | `macvlan-eno2` | `eno2` | `192.168.2.200-240` | Local subnet | 2.5GbE LAN access (e.g., local storage/NAS) |
-| `macvlan-eno2-routed` | `eno2` | `192.168.2.200-240` | Default route (`0.0.0.0/0`) via `192.168.2.1` | Heavy internet traffic (torrents, high throughput) |
+| `macvlan-eno2-routed` | `eno2` | `192.168.2.200-240` | Public (non-bogon) IPv4 prefixes + `192.168.2.0/24` via `192.168.2.1`; no default route | Heavy internet traffic (torrents, high throughput) |
 
 ---
 
@@ -31,7 +31,7 @@ The following NetworkAttachmentDefinitions are configured in namespaces `default
 To attach any Pod, Deployment, or StatefulSet to the 2.5GbE adapter:
 
 ### Example: Heavy Outbound Traffic (e.g., qBittorrent, Jellyfin)
-Set the pod template annotation to `macvlan-eno2-routed`. When `macvlan-eno2-routed` sets the default gateway (`0.0.0.0/0`) through `eno2`, include a lightweight `initContainer` to preserve access to Kubernetes Service CIDR (`10.43.0.0/16`) via `eth0` (so CoreDNS and internal services remain accessible):
+Set the pod template annotation to `macvlan-eno2-routed`. `macvlan-eno2-routed` installs routes only for public (non-bogon) destinations and the local subnet, so the pod's default route stays on `eth0` and cluster traffic (e.g., Service CIDR `10.43.0.0/16`) keeps working. The `initContainer` below is therefore usually not needed; keep it only if you need to force a route:
 
 ```yaml
 spec:
