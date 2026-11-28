@@ -17,34 +17,21 @@ NUC cluster as a worker.
 - **`democratic-csi-iscsi-controller` is CrashLoopBackOff with 100k+ restarts**,
   burning CPU. (Left running per decision — the teardown removes it.)
 
-## ⚠️ Blocker: network path (measured)
+## Network path — RESOLVED (measured 2026-11-28)
 
-From the rpi, **the NUC API is NOT reachable**:
+The rpi was moved onto the **management VLAN** at `192.168.88.42` (option 2 of
+the original plan). It now shares a subnet with the NUC's eno1 and **reaches the
+NUC API on `192.168.88.7:6443`** (verified). The NUC serving cert already covers
+`192.168.88.7`, so agent join and kubectl work without extra `--tls-san`.
 
-- `192.168.88.7:6443` (NUC eno1 / management VLAN) — unreachable; rpi is on
-  `192.168.2.0/24` and there is no inter-VLAN route to `192.168.88.0/24`.
-- `192.168.2.65` (NUC eno2) — does not even respond to ping. The NUC's eno2 is
-  dedicated to macvlan/pod traffic; the host is not reachable there from other
-  hosts.
-
-A k3s agent must reach the server's API on `:6443`. **Resolve this first**, by
-one of:
-
-1. **UniFi inter-VLAN firewall rule** allowing `192.168.2.43` → `192.168.88.7`
-   tcp/6443 (and the return path). Simplest if you keep the rpi on the 2.x VLAN.
-   Then the agent joins against `https://192.168.88.7:6443`.
-2. **Move the rpi onto the management VLAN** (`192.168.88.0/24`) so it shares a
-   subnet with the NUC's eno1. Cleanest for control-plane traffic; the 2.5 GbE
-   workload VLAN stays NUC-only.
-3. **Tailscale** between rpi and NUC (the old repo already used this pattern —
-   `ansible/roles/k3s_agent` joined over `tailscale0` with
-   `--flannel-iface tailscale0`). Works regardless of VLANs but adds the tailnet
-   as a dependency for pod traffic.
-
-Pick one and verify before proceeding:
+Re-verify before proceeding (should succeed):
 ```bash
-ssh rpi5 'nc -vz 192.168.88.7 6443'   # must succeed
+ssh rpi5 'nc -vz 192.168.88.7 6443'
 ```
+
+Note: the rpi has no `eno2`, so it cannot run workloads that use the
+`macvlan-eno2*` NADs or the `/mnt/storage` hostPath (those stay pinned to
+`nuc-01` — see Step 4).
 
 ## Step 1 — Salvage anything worth keeping
 
