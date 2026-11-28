@@ -11,7 +11,7 @@ consume them. Argo CD decrypts them at sync time via the KSOPS plugin.
   workstation, and mirrored in-cluster as the `sops-age` secret in the `argocd`
   namespace so Argo/KSOPS can decrypt.
 - **Public recipient** (safe to commit): recorded in [`.sops.yaml`](../.sops.yaml) —
-  `age1fdfwmf2gwvtwanpxmws5zjzesch2ksclmkc9y2jaq7r347g4p9dq4t7jjy`.
+  `age1h308cwuv92g72wuve4k8l6fclk8q3s733t4hxfuqykn2elsr4sxqz04g2h`.
 
 > **Back up the private key.** If `keys.txt` is lost, every `*.enc.yaml` becomes
 > unrecoverable. Store a copy in a password manager / offline. To rotate, add a
