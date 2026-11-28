@@ -27,7 +27,7 @@ data:
           name: homelab-ldap
         attrs:
           base_dn: "DC=ldap,DC=goauthentik,DC=io"
-          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
 
       # Application wrapper (required by authentik even for LDAP).
