@@ -105,6 +105,10 @@ spec:
         name: multus
     spec:
       hostNetwork: true
+      # NUC only: the init container installs amd64 CNI plugins, and only the
+      # NUC has the eno2 macvlan parent. Keeps it off the arm64 rpi5 worker.
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
       tolerations:
         - operator: Exists
           effect: NoSchedule

@@ -1,6 +1,6 @@
 # Raspberry Pi 5 — teardown + worker-join runbook
 
-**Status: NOT executed. This is a planned procedure.** The rpi-5
+**Status: IN PROGRESS (started 2026-11-29).** The rpi-5
 (`rpi5`, hostname `RPI5`, arm64, 8 GB, 256 GB NVMe) currently runs
 an **old standalone Flux k3s cluster** that must be wiped before it can join the
 NUC cluster as a worker.
@@ -53,6 +53,15 @@ sudo /usr/local/bin/k3s-uninstall.sh    # server uninstall script
 sudo reboot
 ```
 
+Also remove the old Tailscale install (logged out, unused, not referenced by
+this repo):
+```bash
+sudo systemctl disable --now tailscaled
+sudo apt-get purge -y tailscale tailscale-archive-keyring
+sudo rm -rf /var/lib/tailscale /etc/default/tailscaled
+```
+Optionally delete the stale `RPI5` machine in the Tailscale admin console.
+
 Verify afterwards: `ls /etc/rancher /var/lib/rancher` should be gone, and
 `systemctl status k3s` should report not-found.
 
@@ -71,8 +80,8 @@ curl -sfL https://get.k3s.io | \
   K3S_URL="https://192.168.88.7:6443" \
   K3S_TOKEN="<node-token>" \
   sh -s - agent \
-    --node-label node-role.homelab/worker=true \
-    --node-label kubernetes.io/arch=arm64
+    --node-name rpi5 \
+    --node-label node-role.homelab/worker=true
 ```
 
 Confirm from your workstation:
@@ -113,6 +122,9 @@ kubectl --context homelab-cluster get nodes
 kubectl --context homelab-cluster get pods -A -o wide          # check placement
 kubectl --context homelab-cluster describe node rpi5 | grep -A5 Taints
 ```
+
+The Multus DaemonSet is pinned to `nuc-01` (its init container installs amd64 CNI
+plugins), so it never runs on the rpi. Merge that change before joining.
 
 Multus/macvlan note: the `macvlan-eno2*` NADs reference `eno2`, which only exists
 on the NUC. Pods using those attachments (qbittorrent, jellyfin) must stay on
