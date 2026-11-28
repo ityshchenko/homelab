@@ -1,0 +1,46 @@
+---
+# One-time Job to append tihon's public SSH key to /home/tihon/.ssh/authorized_hosts
+# on the homelab host.
+#
+# USAGE:
+#   kubectl apply -f add-ssh-key.yaml
+#   kubectl wait --for=condition=complete job/add-ssh-key -n home-apps --timeout=60s
+#   kubectl delete -f add-ssh-key.yaml   # clean up after success
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: add-ssh-key
+  namespace: home-apps
+spec:
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app: add-ssh-key
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: add-ssh-key
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICY2Fnr9CPjeR1rvrte6cinrC/5PXdKvecViD7ZgTmIn tihon@Ivans-MacBook-Pro.local"
+              AUTH_FILE="/host-home/.ssh/authorized_hosts"
+              mkdir -p "$(dirname "$AUTH_FILE")"
+              if grep -qF "$KEY" "$AUTH_FILE" 2>/dev/null; then
+                echo "Key already present, nothing to do."
+              else
+                echo "$KEY" >> "$AUTH_FILE"
+                echo "Key appended successfully."
+              fi
+          volumeMounts:
+            - name: host-home
+              mountPath: /host-home
+      volumes:
+        - name: host-home
+          hostPath:
+            path: /home/tihon
+            type: Directory

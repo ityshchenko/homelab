@@ -1,0 +1,159 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qbittorrent-config
+  namespace: home-apps
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qbittorrent
+  namespace: home-apps
+  labels:
+    app: qbittorrent
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: qbittorrent
+  template:
+    metadata:
+      labels:
+        app: qbittorrent
+      annotations:
+        k8s.v1.cni.cncf.io/networks: macvlan-eno2-routed
+    spec:
+      initContainers:
+        - name: init-routes
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              ETH0_GW=$(ip route show 10.42.0.0/16 | awk '{print $3}')
+              if [ -z "$ETH0_GW" ]; then
+                ETH0_GW=$(ip route show dev eth0 | awk '/default via/ {print $3}')
+              fi
+              if [ -n "$ETH0_GW" ]; then
+                echo "Adding cluster service route via Flannel gateway $ETH0_GW"
+                ip route add 10.43.0.0/16 via "$ETH0_GW" dev eth0 || true
+              fi
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+      containers:
+        - name: qbittorrent
+          image: lscr.io/linuxserver/qbittorrent:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "100"
+            - name: TZ
+              value: "Etc/UTC"
+            - name: WEBUI_PORT
+              value: "8080"
+          ports:
+            - name: http-webui
+              containerPort: 8080
+              protocol: TCP
+            - name: torrent-tcp
+              containerPort: 6881
+              protocol: TCP
+            - name: torrent-udp
+              containerPort: 6881
+              protocol: UDP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 2000m
+              memory: 4096Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: downloads
+              mountPath: /downloads
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: qbittorrent-config
+        - name: downloads
+          hostPath:
+            path: /mnt/storage/downloads/
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent-webui
+  namespace: home-apps
+  labels:
+    app: qbittorrent
+spec:
+  type: ClusterIP
+  ports:
+    - name: http-webui
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  selector:
+    app: qbittorrent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent-p2p
+  namespace: home-apps
+  labels:
+    app: qbittorrent
+spec:
+  type: NodePort # or ClusterIP / LoadBalancer depending on your networking preference
+  ports:
+    - name: torrent-tcp
+      port: 6881
+      targetPort: 6881
+      protocol: TCP
+    - name: torrent-udp
+      port: 6881
+      targetPort: 6881
+      protocol: UDP
+  selector:
+    app: qbittorrent
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qbittorrent-ingress
+  namespace: home-apps
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - qbittorrent-homelab.gooddev.space
+      secretName: qbittorrent-homelab-tls
+  rules:
+    - host: qbittorrent-homelab.gooddev.space
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: qbittorrent-webui
+                port:
+                  number: 8080

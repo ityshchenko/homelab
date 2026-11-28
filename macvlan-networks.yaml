@@ -1,0 +1,132 @@
+---
+# NetworkAttachmentDefinition for eno1 (Management Network - 1GbE)
+# Subnet: 192.168.88.0/24, Gateway: 192.168.88.1
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: macvlan-eno1
+  namespace: default
+spec:
+  config: '{
+    "cniVersion": "0.3.1",
+    "type": "macvlan",
+    "master": "eno1",
+    "mode": "bridge",
+    "ipam": {
+      "type": "host-local",
+      "subnet": "192.168.88.0/24",
+      "rangeStart": "192.168.88.200",
+      "rangeEnd": "192.168.88.240",
+      "gateway": "192.168.88.1"
+    }
+  }'
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: macvlan-eno1
+  namespace: home-apps
+spec:
+  config: '{
+    "cniVersion": "0.3.1",
+    "type": "macvlan",
+    "master": "eno1",
+    "mode": "bridge",
+    "ipam": {
+      "type": "host-local",
+      "subnet": "192.168.88.0/24",
+      "rangeStart": "192.168.88.200",
+      "rangeEnd": "192.168.88.240",
+      "gateway": "192.168.88.1"
+    }
+  }'
+---
+# NetworkAttachmentDefinition for eno2 (Workload Network - 2.5GbE)
+# Subnet: 192.168.2.0/24, Gateway: 192.168.2.1
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: macvlan-eno2
+  namespace: default
+spec:
+  config: '{
+    "cniVersion": "0.3.1",
+    "type": "macvlan",
+    "master": "eno2",
+    "mode": "bridge",
+    "ipam": {
+      "type": "host-local",
+      "subnet": "192.168.2.0/24",
+      "rangeStart": "192.168.2.200",
+      "rangeEnd": "192.168.2.240",
+      "gateway": "192.168.2.1"
+    }
+  }'
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: macvlan-eno2
+  namespace: home-apps
+spec:
+  config: '{
+    "cniVersion": "0.3.1",
+    "type": "macvlan",
+    "master": "eno2",
+    "mode": "bridge",
+    "ipam": {
+      "type": "host-local",
+      "subnet": "192.168.2.0/24",
+      "rangeStart": "192.168.2.200",
+      "rangeEnd": "192.168.2.240",
+      "gateway": "192.168.2.1"
+    }
+  }'
+---
+# NetworkAttachmentDefinition for eno2 with default route directed through eno2 gateway
+# Ideal for heavy outbound traffic (torrents, streamers) while preserving cluster internal communication
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: macvlan-eno2-routed
+  namespace: default
+spec:
+  config: '{
+    "cniVersion": "0.3.1",
+    "type": "macvlan",
+    "master": "eno2",
+    "mode": "bridge",
+    "ipam": {
+      "type": "host-local",
+      "subnet": "192.168.2.0/24",
+      "rangeStart": "192.168.2.200",
+      "rangeEnd": "192.168.2.240",
+      "gateway": "192.168.2.1",
+      "routes": [
+        { "dst": "0.0.0.0/0" }
+      ]
+    }
+  }'
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: macvlan-eno2-routed
+  namespace: home-apps
+spec:
+  config: '{
+    "cniVersion": "0.3.1",
+    "type": "macvlan",
+    "master": "eno2",
+    "mode": "bridge",
+    "ipam": {
+      "type": "host-local",
+      "subnet": "192.168.2.0/24",
+      "rangeStart": "192.168.2.200",
+      "rangeEnd": "192.168.2.240",
+      "gateway": "192.168.2.1",
+      "routes": [
+        { "dst": "0.0.0.0/0" }
+      ]
+    }
+  }'

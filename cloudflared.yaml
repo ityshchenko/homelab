@@ -1,0 +1,77 @@
+# Cloudflare Tunnel (cloudflared) — Remotely Managed via Cloudflare Zero Trust
+#
+# Using a dashboard-managed tunnel maximizes operational efficiency by offloading
+# ingress routing and credential lifecycle management directly to Cloudflare.
+#
+# ──────────────────────────────────────────────────────────────────────────────
+# SETUP STEPS (Zero Trust Dashboard):
+#
+# 1. In Cloudflare Zero Trust Dashboard -> Networks -> Tunnels:
+#      - Click "Add a Tunnel", choose "Cloudflare", and name it (e.g. "homelab").
+#      - Copy your Tunnel Token (the long string after `--token`).
+#
+# 2. Add your Public Hostnames in the Tunnel UI:
+#      - Path: Public Hostnames tab
+#      - Domains: qbittorrent-homelab.gooddev.space, test-homelab.gooddev.space, test.gooddev.space
+#      - Service: HTTP -> traefik.traefik:80
+#
+# 3. Create the Secret in your cluster:
+#      kubectl create namespace cloudflared --dry-run=client -o yaml | kubectl apply -f -
+#      kubectl -n cloudflared create secret generic tunnel-token \
+#        --from-literal=token="<YOUR_TUNNEL_TOKEN>"
+#
+# 4. Deploy cloudflared:
+#      kubectl apply -f cloudflared.yaml
+# ──────────────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudflared
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: cloudflared
+  labels:
+    app: cloudflared
+spec:
+  replicas: 2 # Running 2 replicas provides high availability across edge connections
+  selector:
+    matchLabels:
+      app: cloudflared
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+    spec:
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:latest
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --metrics
+            - 0.0.0.0:2000
+            - run
+            - --token
+            - $(TUNNEL_TOKEN)
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tunnel-token
+                  key: token
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
