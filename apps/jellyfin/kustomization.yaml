@@ -5,4 +5,4 @@ resources:
   - app.yaml
 
 generators:
-  - ldap-secret-generator.yaml
+  - sso-secret-generator.yaml

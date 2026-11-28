@@ -1,43 +1,52 @@
 ---
-# LDAP plugin config template — envsubst fills LDAP_BIND_PASSWORD at pod start.
-# Plugin zip is downloaded once by init-ldap-plugin and cached on the PVC.
+# SSO plugin config — written by init-sso-plugin before Jellyfin starts.
+# OidSecret comes from jellyfin-sso-secret (SOPS-encrypted).
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: jellyfin-ldap-config
+  name: jellyfin-sso-config
   namespace: home-apps
 data:
-  LDAP-Auth.xml: |
+  SSO-Auth.xml: |
     <?xml version="1.0" encoding="utf-8"?>
     <PluginConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-      <LdapServer>authentik-ldap.authentik.svc.cluster.local</LdapServer>
-      <LdapPort>389</LdapPort>
-      <UseSsl>false</UseSsl>
-      <UseStartTls>false</UseStartTls>
-      <SkipSslVerify>false</SkipSslVerify>
-      <LdapBindUser>cn=ak-outpost-c776446283094b7f96a52df7ed9267c7,ou=users,dc=ldap,dc=goauthentik,dc=io</LdapBindUser>
-      <LdapBindPassword>${LDAP_BIND_PASSWORD}</LdapBindPassword>
-      <LdapBaseDn>ou=users,dc=ldap,dc=goauthentik,dc=io</LdapBaseDn>
-      <LdapSearchFilter>(objectClass=user)</LdapSearchFilter>
-      <LdapAdminBaseDn></LdapAdminBaseDn>
-      <LdapAdminFilter></LdapAdminFilter>
-      <EnableLdapAdminFilterMemberUid>false</EnableLdapAdminFilterMemberUid>
-      <LdapSearchAttributes>uid, cn, mail, displayName</LdapSearchAttributes>
-      <LdapClientCertPath></LdapClientCertPath>
-      <LdapClientKeyPath></LdapClientKeyPath>
-      <LdapRootCaPath></LdapRootCaPath>
-      <CreateUsersFromLdap>true</CreateUsersFromLdap>
-      <AllowPassChange>false</AllowPassChange>
-      <LdapUidAttribute>cn</LdapUidAttribute>
-      <LdapUsernameAttribute>cn</LdapUsernameAttribute>
-      <LdapPasswordAttribute>userPassword</LdapPasswordAttribute>
-      <EnableLdapProfileImageSync>false</EnableLdapProfileImageSync>
-      <RemoveImagesNotInLdap>false</RemoveImagesNotInLdap>
-      <LdapProfileImageAttribute>jpegphoto</LdapProfileImageAttribute>
-      <LdapProfileImageFormat>Default</LdapProfileImageFormat>
-      <EnableAllFolders>true</EnableAllFolders>
-      <EnabledFolders />
-      <LdapUsers />
+      <SamlConfigs />
+      <OidConfigs>
+        <item>
+          <key>authentik</key>
+          <value>
+            <PluginConfiguration>
+            <OidEndpoint>https://auth-homelab.example.com/application/o/jellyfin-oidc/</OidEndpoint>
+            <OidClientId>${OIDC_CLIENT_ID}</OidClientId>
+            <OidSecret>${OIDC_CLIENT_SECRET}</OidSecret>
+            <Enabled>true</Enabled>
+            <EnableAuthorization>false</EnableAuthorization>
+            <EnableAllFolders>true</EnableAllFolders>
+            <EnabledFolders />
+            <AdminRoles />
+            <Roles />
+            <EnableFolderRoles>false</EnableFolderRoles>
+            <EnableLiveTvRoles>false</EnableLiveTvRoles>
+            <EnableLiveTv>true</EnableLiveTv>
+            <EnableLiveTvManagement>false</EnableLiveTvManagement>
+            <LiveTvRoles />
+            <LiveTvManagementRoles />
+            <FolderRoleMappings />
+            <OidScopes />
+            <DefaultProvider>Default</DefaultProvider>
+            <SchemeOverride>https</SchemeOverride>
+            <NewPath>false</NewPath>
+            <CanonicalLinks />
+            <DefaultUsernameClaim>preferred_username</DefaultUsernameClaim>
+            <DisableHttps>false</DisableHttps>
+            <DisablePushedAuthorization>true</DisablePushedAuthorization>
+            <DoNotValidateEndpoints>false</DoNotValidateEndpoints>
+            <DoNotValidateIssuerName>false</DoNotValidateIssuerName>
+            <DoNotLoadProfile>false</DoNotLoadProfile>
+            </PluginConfiguration>
+          </value>
+        </item>
+      </OidConfigs>
     </PluginConfiguration>
 ---
 apiVersion: v1
@@ -73,8 +82,6 @@ spec:
       annotations:
         k8s.v1.cni.cncf.io/networks: macvlan-eno2-routed
     spec:
-      # Pin to the NUC: needs Intel QuickSync (/dev/dri) + the eno2 macvlan NAD,
-      # neither of which exists on the arm64 rpi. No-op while single-node.
       nodeSelector:
         kubernetes.io/hostname: nuc-01
       initContainers:
@@ -97,7 +104,7 @@ spec:
             capabilities:
               add:
                 - NET_ADMIN
-        - name: init-ldap-plugin
+        - name: init-sso-plugin
           image: curlimages/curl:latest
           securityContext:
             runAsUser: 1000
@@ -107,39 +114,44 @@ spec:
             - -c
             - |
               set -e
-              PLUGIN_DIR="/config/data/plugins/LDAP Authentication_24.0.0.0"
-              CONFIG_DIR="/config/data/plugins/configurations"
+              SSO_DIR="/config/data/plugins/SSO-Auth_4.0.0.4"
+              CFG_DIR="/config/data/plugins/configurations"
 
-              # Install plugin files if not already present
-              if [ ! -f "$PLUGIN_DIR/LDAP-Auth.dll" ]; then
-                echo "Downloading LDAP Authentication plugin v24..."
-                mkdir -p "$PLUGIN_DIR"
+              if [ ! -f "$SSO_DIR/SSO-Auth.dll" ]; then
+                echo "Downloading SSO-Auth plugin v4.0.0.4..."
+                mkdir -p "$SSO_DIR"
                 curl -fsSL \
-                  "https://repo.jellyfin.org/releases/plugin/ldap-authentication/ldap-authentication_24.0.0.0.zip" \
-                  -o /tmp/ldap-plugin.zip
-                cd "$PLUGIN_DIR"
-                unzip /tmp/ldap-plugin.zip
-                echo "Plugin installed."
+                  "https://github.com/9p4/jellyfin-plugin-sso/releases/download/v4.0.0.4/sso-authentication_4.0.0.4.zip" \
+                  -o /tmp/sso-plugin.zip
+                cd "$SSO_DIR"
+                unzip /tmp/sso-plugin.zip
+                echo "SSO plugin installed."
               else
-                echo "Plugin already installed, skipping download."
+                echo "SSO plugin already installed, skipping download."
               fi
 
-              # Write config (always, so password changes in the secret take effect)
-              mkdir -p "$CONFIG_DIR"
-              sed "s|\${LDAP_BIND_PASSWORD}|${LDAP_BIND_PASSWORD}|g" \
-                /ldap-config/LDAP-Auth.xml > "$CONFIG_DIR/LDAP-Auth.xml"
-              echo "LDAP config written."
+              mkdir -p "$CFG_DIR"
+              sed \
+                -e "s|\${OIDC_CLIENT_ID}|${OIDC_CLIENT_ID}|g" \
+                -e "s|\${OIDC_CLIENT_SECRET}|${OIDC_CLIENT_SECRET}|g" \
+                /sso-config/SSO-Auth.xml > "$CFG_DIR/SSO-Auth.xml"
+              echo "SSO config written."
           env:
-            - name: LDAP_BIND_PASSWORD
+            - name: OIDC_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: jellyfin-ldap-secret
-                  key: bindPassword
+                  name: jellyfin-sso-secret
+                  key: clientId
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: jellyfin-sso-secret
+                  key: clientSecret
           volumeMounts:
             - name: config
               mountPath: /config
-            - name: ldap-config
-              mountPath: /ldap-config
+            - name: sso-config
+              mountPath: /sso-config
               readOnly: true
       containers:
         - name: jellyfin
@@ -198,9 +210,9 @@ spec:
         - name: dri
           hostPath:
             path: /dev/dri
-        - name: ldap-config
+        - name: sso-config
           configMap:
-            name: jellyfin-ldap-config
+            name: jellyfin-sso-config
 ---
 apiVersion: v1
 kind: Service
@@ -226,8 +238,6 @@ metadata:
   namespace: home-apps
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    # No forward-auth: Jellyfin's own login form handles auth. TV and API clients
-    # authenticate via Jellyfin's native username/password (backed by Authentik LDAP).
 spec:
   ingressClassName: traefik
   tls:
