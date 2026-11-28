@@ -3,8 +3,11 @@ kind: Kustomization
 
 # NOTE: the cert-manager controller itself is installed out-of-band (Helm) during
 # bootstrap — see docs/BOOTSTRAP.md. This leaf manages the ClusterIssuer and its
-# Cloudflare DNS-01 token. secret.enc.yaml is SOPS-encrypted; Argo CD decrypts it
-# via the KSOPS plugin. Plain `kustomize build` shows it still ENC-encrypted.
+# Cloudflare DNS-01 token.
 resources:
   - cluster-issuer.yaml
-  - secret.enc.yaml
+
+# The token Secret is SOPS-encrypted; KSOPS decrypts it at build time.
+# Plain `kustomize build` without --enable-exec will skip the generator.
+generators:
+  - secret-generator.yaml

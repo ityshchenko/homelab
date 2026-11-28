@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+
+# Child Applications managed by the root app-of-apps (bootstrap/root-app.yaml).
+# Sync order is controlled per-Application with argocd.argoproj.io/sync-wave:
+#   infrastructure (-10..-7) -> platform (0..1) -> apps (10)
+resources:
+  - infra-multus.yaml
+  - infra-macvlan.yaml
+  - infra-cert-manager.yaml
+  - infra-cloudflared.yaml
+  - app-home-assistant.yaml
+  - app-mosquitto.yaml
+  - app-zigbee2mqtt.yaml
+  - app-qbittorrent.yaml
+  - app-jellyfin.yaml

@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+
+# Argo CD, pinned. Upstream non-HA install (single-node homelab).
+# Bump the ref to upgrade; re-run `kubectl apply -k bootstrap/argocd`.
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
+
+# KSOPS decryption for *.enc.yaml: an init-container installs the ksops plugin
+# binary into the repo-server, and the age key (mounted from the sops-age
+# secret) lets it decrypt at manifest-generation time.
+patches:
+  - path: repo-server-ksops-patch.yaml
+    target:
+      kind: Deployment
+      name: argocd-repo-server
+  - path: argocd-cm-patch.yaml
+    target:
+      kind: ConfigMap
+      name: argocd-cm
