@@ -47,7 +47,7 @@ works standalone) wrapped by an Argo CD `Application`.
 | Host                                  | Service        | Auth                      |
 | ------------------------------------- | -------------- | ------------------------- |
 | `homeassistant-homelab.example.com` | Home Assistant | HA native login           |
-| `jellyfin-homelab.example.com`      | Jellyfin       | Authentik forward-auth¹   |
+| `jellyfin-homelab.example.com`      | Jellyfin       | Authentik OIDC SSO + Quick Connect (TV) |
 | `qbittorrent-homelab.example.com`   | qBittorrent    | Authentik forward-auth¹   |
 | `z2m-homelab.example.com`           | Zigbee2MQTT    | Authentik forward-auth¹   |
 | `auth-homelab.example.com`          | Authentik      | (the IdP itself)          |
