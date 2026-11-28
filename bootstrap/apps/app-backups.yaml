@@ -1,0 +1,26 @@
+# Restic PV-data backup CronJob. sync-wave 10 (alongside apps).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backups
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ityshchenko/homelab
+    targetRevision: main
+    path: apps/_backups
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: home-apps
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

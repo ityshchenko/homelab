@@ -50,13 +50,17 @@ works standalone) wrapped by an Argo CD `Application`.
 | `jellyfin-homelab.gooddev.space`      | Jellyfin       | Authentik forward-auth¹   |
 | `qbittorrent-homelab.gooddev.space`   | qBittorrent    | Authentik forward-auth¹   |
 | `z2m-homelab.gooddev.space`           | Zigbee2MQTT    | Authentik forward-auth¹   |
+| `auth-homelab.gooddev.space`          | Authentik      | (the IdP itself)          |
+| `grafana-homelab.gooddev.space`       | Grafana        | Authentik forward-auth¹   |
 
-¹ Added in the auth phase — see [docs/AUTH.md](docs/AUTH.md).
+¹ Authentik SSO — see [docs/AUTH.md](docs/AUTH.md).
 
 ## Getting started
 
 - **Rebuild the cluster from scratch:** [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md)
 - **Work with secrets:** [docs/SECRETS.md](docs/SECRETS.md)
+- **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
+- **Authentication / SSO:** [docs/AUTH.md](docs/AUTH.md)
 - **Add the Raspberry Pi worker:** [docs/RPI-NODE.md](docs/RPI-NODE.md)
 - **Smart-home stack:** [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)
 
