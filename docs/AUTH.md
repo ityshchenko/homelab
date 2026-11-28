@@ -42,6 +42,9 @@ RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
   ProxyProvider, application wrapper, and outpost assignment for forward-auth.
 - `platform/authentik/blueprint-ldap.yaml` — creates the LDAPProvider,
   application wrapper, and LDAP outpost definition.
+- `platform/authentik/blueprint-passkey-first.yaml` — gates the password stage of
+  `default-authentication-flow` so users with a registered passkey are asked for
+  the passkey instead of a password. Users without a passkey still get the password.
 
 **Manual (one-time, in the Authentik UI — stateful by design):**
 Passkey/MFA device enrollment. Per-app access policies (optional — by default
@@ -70,9 +73,10 @@ all authenticated users can reach all apps).
    authenticator stage, and add it to the default authentication/enrollment flow.
 2. As a user: Settings → **MFA Devices / Register device** → register a passkey
    (platform authenticator, security key, or phone).
-3. To make passkeys primary/passwordless, configure the authentication flow to
-   offer WebAuthn as a first-factor (Authentik supports passwordless WebAuthn
-   login). Keep a recovery path (e.g. email recovery flow or a backup TOTP).
+3. Passkey-first login is declarative (`blueprint-passkey-first.yaml`): once a user
+   has a passkey, the login flow skips the password and asks for the passkey. Users
+   with no passkey keep the password prompt. No UI change is needed.
+   Keep a recovery path for passkey users (a backup TOTP or the `akadmin` account).
 
 ## Notes per app
 
@@ -81,7 +85,7 @@ all authenticated users can reach all apps).
 | Jellyfin       | yes (LDAP)    | **no**       | Jellyfin's own login form; credentials validated against Authentik LDAP. Works for browsers and TV/API clients alike. |
 | qBittorrent    | yes           | yes          | Single-user admin tool; forward-auth is simplest. |
 | Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it. |
-| Home Assistant | yes           | **no**       | HA's own login. Add SSO later via HA's OIDC integration against Authentik rather than forward-auth. |
+| Home Assistant | yes + OIDC    | **no**       | OIDC login via Authentik (`hass-oidc-auth`, public PKCE client, blueprint `platform/authentik/blueprint-homeassistant.yaml`). Local HA login kept as fallback. See `docs/HOMEASSISTANT.md`. |
 
 ## Jellyfin LDAP configuration
 

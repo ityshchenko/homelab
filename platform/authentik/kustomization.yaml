@@ -7,6 +7,8 @@ resources:
   - forward-auth-middleware.yaml
   - blueprint-forward-auth.yaml
   - blueprint-ldap.yaml
+  - blueprint-homeassistant.yaml
+  - blueprint-passkey-first.yaml
   - ldap-outpost.yaml
 
 # secret_key + DB password, SOPS-encrypted; KSOPS decrypts at build time.
