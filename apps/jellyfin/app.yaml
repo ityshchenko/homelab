@@ -104,8 +104,8 @@ spec:
             - -c
             - |
               set -e
-              PLUGIN_DIR="/config/plugins/LDAP Authentication_24.0.0.0"
-              CONFIG_DIR="/config/plugins/configurations"
+              PLUGIN_DIR="/config/data/plugins/LDAP Authentication_24.0.0.0"
+              CONFIG_DIR="/config/data/plugins/configurations"
 
               # Install plugin files if not already present
               if [ ! -f "$PLUGIN_DIR/LDAP-Auth.dll" ]; then
