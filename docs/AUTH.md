@@ -11,11 +11,12 @@ Two integration patterns are used:
   page. Used for apps with no meaningful native auth (Zigbee2MQTT) or single-user
   admin tools where SSO convenience outweighs native integration complexity
   (qBittorrent).
-- **LDAP (native integration):** Authentik runs an LDAP outpost
-  (`authentik-ldap.authentik.svc.cluster.local:389`). Apps connect directly and
-  validate usernames/passwords against Authentik's user store. No browser redirect,
-  works for TV/API clients, same credentials across all apps. Used for Jellyfin
-  and any future multi-user app.
+- **OIDC (native integration):** The app logs in against Authentik through its own
+  SSO plugin/integration. Used for Jellyfin (SSO plugin, provider `authentik`) and
+  Home Assistant. Jellyfin's TV apps can't do a browser redirect, so they sign in
+  with **Quick Connect** (approved from an already signed-in session).
+  Jellyfin no longer uses LDAP; the LDAP outpost is still deployed but unused (see
+  "Cleanup" below).
 
 Scope: **web apps only.** UniFi WiFi/VPN auth is intentionally separate —
 RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
@@ -41,7 +42,11 @@ RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
 - `platform/authentik/blueprint-forward-auth.yaml` — creates the domain-level
   ProxyProvider, application wrapper, and outpost assignment for forward-auth.
 - `platform/authentik/blueprint-ldap.yaml` — creates the LDAPProvider,
-  application wrapper, and LDAP outpost definition.
+  application wrapper, and LDAP outpost definition (currently unused, see Cleanup).
+- `platform/authentik/blueprint-jellyfin.yaml` — confidential OIDC provider and
+  application `jellyfin-oidc`, the `jellyfin-users` / `jellyfin-admins` groups, a
+  `groups` scope mapping, and an access policy that only admits members of those
+  groups. The client_id/secret come from SOPS secret `jellyfin-oidc-secret`.
 - `platform/authentik/blueprint-passkey-first.yaml` — gates the password stage of
   `default-authentication-flow` so users with a registered passkey are asked for
   the passkey instead of a password. Users without a passkey still get the password.
@@ -65,7 +70,8 @@ all authenticated users can reach all apps).
    `authentik-ldap-outpost-token` and self-registers. If the pod is running but
    the outpost shows "unhealthy", verify the token matches what the pod was given.
 
-4. **Configure Jellyfin LDAP** (see the Jellyfin section below).
+4. **Set up Jellyfin SSO** (see the Jellyfin section below). Create the Authentik
+   users and put them in `jellyfin-users` (or `jellyfin-admins` for admins).
 
 ## Passkeys (WebAuthn)
 
@@ -82,47 +88,58 @@ all authenticated users can reach all apps).
 
 | App            | Native login? | Forward-auth | Notes                                              |
 | -------------- | ------------- | ------------ | -------------------------------------------------- |
-| Jellyfin       | yes (LDAP)    | **no**       | Jellyfin's own login form; credentials validated against Authentik LDAP. Works for browsers and TV/API clients alike. |
+| Jellyfin       | yes (OIDC)    | **no**       | Browser: "Sign in with Authentik" button (SSO plugin). TV apps: Quick Connect. Access limited to `jellyfin-users` / `jellyfin-admins`. See the Jellyfin section. |
 | qBittorrent    | yes           | yes          | Single-user admin tool; forward-auth is simplest. |
 | Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it. |
 | Home Assistant | yes + OIDC    | **no**       | OIDC login via Authentik (`hass-oidc-auth`, public PKCE client, blueprint `platform/authentik/blueprint-homeassistant.yaml`). Local HA login kept as fallback. See `docs/HOMEASSISTANT.md`. |
 
-## Jellyfin LDAP configuration
+## Jellyfin SSO configuration
 
-Jellyfin uses the [LDAP Authentication Plugin](https://github.com/jellyfin/jellyfin-plugin-ldap-auth).
+Jellyfin uses the [SSO-Auth plugin](https://github.com/9p4/jellyfin-plugin-sso)
+(v4.0.0.4). The plugin is installed and configured from git:
+`apps/jellyfin/app.yaml` (init container + `jellyfin-sso-config` and
+`jellyfin-branding` ConfigMaps). The OIDC client is `platform/authentik/blueprint-jellyfin.yaml`.
 
-1. **Install the plugin.** In Jellyfin: Dashboard → Plugins → Catalog →
-   search "LDAP" → install *LDAP Authentication Plugin* → restart Jellyfin.
+Secrets: the client ID/secret are stored twice, once for each side, as SOPS secrets:
+- `apps/jellyfin/sso-secret.enc.yaml` (`jellyfin-sso-secret`, namespace `home-apps`)
+- `platform/authentik/jellyfin-oidc-secret.enc.yaml` (`jellyfin-oidc-secret`, namespace `authentik`)
 
-2. **Configure the plugin** (Dashboard → Plugins → LDAP Authentication):
+Secrets can't cross namespaces, so both must hold the same values. When you
+rotate the secret, update both files.
 
-   | Setting | Value |
-   |---------|-------|
-   | LDAP Server | `authentik-ldap.authentik.svc.cluster.local` |
-   | LDAP Port | `389` |
-   | Use Secure LDAP | off |
-   | LDAP Bind User | `cn=akadmin,ou=users,dc=ldap,dc=goauthentik,dc=io` |
-   | LDAP Bind User Password | (akadmin's Authentik password) |
-   | LDAP Base DN | `ou=users,dc=ldap,dc=goauthentik,dc=io` |
-   | LDAP Search Filter | `(objectClass=user)` |
-   | LDAP Search Attributes | `uid, cn, mail, displayName` |
-   | LDAP UID Attribute | `cn` |
-   | LDAP Username Attribute | `cn` |
-   | Allow Passthrough Auth | on (lets existing local Jellyfin accounts still log in) |
+**Access rules**
+- Log in: members of `jellyfin-users` or `jellyfin-admins` (enforced by the Authentik
+  access policy `homelab-jellyfin-access`).
+- Jellyfin role: `jellyfin-users` → normal user; `jellyfin-admins` → Jellyfin admin.
+  The plugin reads the `groups` claim (`RoleClaim`) requested via scope `groups`.
 
-3. **Test** with a non-admin Authentik user (e.g. `tihon` or `maria`). The user
-   must exist in Authentik and belong to a group the LDAP provider searches.
+**Browser login:** the login page shows "Sign in with Authentik".
 
-4. **Admin access.** `akadmin` can be used as the bind user but should not be a
-   normal Jellyfin user. Create a dedicated bind service account in Authentik if
-   preferred.
+**TV / app login (Quick Connect):**
+1. On the TV app, choose *Quick Connect* and note the 6-digit code.
+2. In a browser, sign in to Jellyfin with Authentik, open the user menu →
+   *Quick Connect*, and enter the code.
+
+**Break-glass:** The local admin account created in the Jellyfin setup wizard still
+works. Keep its password in KeePassXC. The Authentik `akadmin` account is also a
+fallback for the Authentik side.
+
+**Known gap:** The plugin can't reject local password logins. Accounts that already
+have a Jellyfin password (including the local admin) still log in with it.
+`DefaultProvider` only controls the provider assigned after SSO login, and it is
+left at `Default` on purpose. Enforcing "Authentik only" is an open item.
+
+**Libraries:** The Jellyfin media folder is mounted at `/media` and `/downloads`
+(hostPath `/mnt/storage/downloads/`). Jellyfin stores libraries in its database,
+not in config files, so add each library in Dashboard → Libraries once, pointing at
+`/media` or `/downloads`.
 
 ## Migrating off the old Cloudflare auth
 
 Before Authentik, the public services relied on **Cloudflare Access** email-OTP
 policies (configured in the Cloudflare Zero Trust dashboard, not in this repo).
 Authentik forward-auth now replaces that for qBittorrent and Zigbee2MQTT; Jellyfin
-uses native LDAP auth. Once confirmed working end-to-end, remove the Cloudflare
+uses OIDC SSO. Once confirmed working end-to-end, remove the Cloudflare
 side so you don't have two auth gates:
 
 1. **Cloudflare Zero Trust dashboard → Access → Applications.** Delete (or disable)
