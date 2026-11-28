@@ -37,6 +37,17 @@ spec:
                   secretKeyRef:
                     name: authentik-secrets
                     key: secret_key
+              # Jellyfin OIDC client (SOPS secret in this namespace); read by blueprint-jellyfin.yaml.
+              - name: JELLYFIN_OIDC_CLIENT_ID
+                valueFrom:
+                  secretKeyRef:
+                    name: jellyfin-oidc-secret
+                    key: clientId
+              - name: JELLYFIN_OIDC_CLIENT_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: jellyfin-oidc-secret
+                    key: clientSecret
             volumes:
               - name: authentik-secrets
                 secret:
@@ -53,6 +64,9 @@ spec:
               - name: authentik-blueprints-passkey-first
                 configMap:
                   name: authentik-blueprint-passkey-first
+              - name: authentik-blueprints-jellyfin
+                configMap:
+                  name: authentik-blueprint-jellyfin
             volumeMounts:
               - name: authentik-secrets
                 mountPath: /secrets
@@ -68,6 +82,9 @@ spec:
                 readOnly: true
               - name: authentik-blueprints-passkey-first
                 mountPath: /blueprints/custom/passkey
+                readOnly: true
+              - name: authentik-blueprints-jellyfin
+                mountPath: /blueprints/custom/jellyfin
                 readOnly: true
           server:
             replicas: 1
