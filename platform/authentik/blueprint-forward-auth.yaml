@@ -1,0 +1,56 @@
+# Blueprint: domain-level forward-auth for *.example.com
+#
+# Creates a ProxyProvider (forward-auth, domain level), an Application wrapper,
+# and assigns the provider to the embedded outpost.  Applied automatically by
+# authentik on startup because the ConfigMap is mounted at /blueprints/custom/.
+#
+# The embedded outpost serves /outpost.goauthentik.io/auth/traefik on port 9000;
+# the Traefik Middleware already points there (forward-auth-middleware.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprint-forward-auth
+  namespace: authentik
+data:
+  forward-auth.yaml: |
+    version: 1
+    metadata:
+      name: homelab-forward-auth
+    entries:
+      # Authorization flow: implicit consent (no extra click for homelab apps).
+      # Domain-level proxy provider — one cookie for all *-homelab.example.com.
+      - model: authentik_providers_proxy.proxyprovider
+        id: forward-auth-provider
+        state: present
+        identifiers:
+          name: homelab-domain-forward-auth
+        attrs:
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+          external_host: https://auth-homelab.example.com
+          mode: forward_domain
+          cookie_domain: example.com
+          skip_path_regex: ""
+
+      # Application wrapper (required; policies can be attached later per-app).
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: homelab-forward-auth
+        attrs:
+          name: homelab-forward-auth
+          provider: !KeyOf forward-auth-provider
+
+      # Assign the provider to the embedded outpost and pin the authentik host
+      # so the outpost never auto-detects it from incoming requests.
+      - model: authentik_outposts.outpost
+        state: present
+        identifiers:
+          pk: 22ea8c7d-4f23-43a1-b977-c6e1fc44d641
+        attrs:
+          name: authentik Embedded Outpost
+          providers:
+            - !KeyOf forward-auth-provider
+          config:
+            authentik_host: https://auth-homelab.example.com
+            authentik_host_browser: https://auth-homelab.example.com

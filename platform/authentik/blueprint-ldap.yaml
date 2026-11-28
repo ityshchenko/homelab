@@ -1,0 +1,65 @@
+# Blueprint: LDAP outpost for apps that support native LDAP auth (Jellyfin, etc.)
+#
+# Creates an LDAPProvider bound to the default user directory and a dedicated
+# LDAP outpost. The outpost pod (ldap-outpost.yaml) connects back to Authentik
+# via the in-cluster service and exposes port 389 as a ClusterIP.
+#
+# Apps bind as:
+#   cn=ldapservice,ou=users,dc=ldap,dc=goauthentik,dc=io
+# Base DN for user searches:
+#   ou=users,dc=ldap,dc=goauthentik,dc=io
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprint-ldap
+  namespace: authentik
+data:
+  ldap.yaml: |
+    version: 1
+    metadata:
+      name: homelab-ldap
+    entries:
+      # LDAP provider — binds to the default authentication flow.
+      - model: authentik_providers_ldap.ldapprovider
+        id: ldap-provider
+        state: present
+        identifiers:
+          name: homelab-ldap
+        attrs:
+          base_dn: "DC=ldap,DC=goauthentik,DC=io"
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+
+      # Application wrapper (required by authentik even for LDAP).
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: homelab-ldap
+        attrs:
+          name: homelab-ldap
+          provider: !KeyOf ldap-provider
+
+      # Dedicated LDAP outpost — deployed as a separate pod via ldap-outpost.yaml.
+      - model: authentik_outposts.outpost
+        id: ldap-outpost
+        state: present
+        identifiers:
+          name: homelab-ldap-outpost
+        attrs:
+          type: ldap
+          providers:
+            - !KeyOf ldap-provider
+          config:
+            authentik_host: http://authentik-server.authentik.svc.cluster.local
+            authentik_host_browser: https://auth-homelab.example.com
+            log_level: info
+            docker_network: null
+            container_image: null
+            docker_map_ports: false
+            kubernetes_replicas: 1
+            kubernetes_namespace: authentik
+            kubernetes_ingress_annotations: {}
+            kubernetes_ingress_secret_name: authentik-outpost-tls
+            kubernetes_service_type: ClusterIP
+            kubernetes_disabled_components: []
+            kubernetes_image_pull_secrets: []
