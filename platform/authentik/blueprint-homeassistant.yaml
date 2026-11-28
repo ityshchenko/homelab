@@ -1,10 +1,22 @@
-# Blueprint: OIDC provider + application for Home Assistant.
+# Blueprint: OIDC provider, application and access groups for Home Assistant.
 #
 # Home Assistant has no built-in generic OIDC login, so it uses the community
-# hass-oidc-auth integration (apps/home-assistant/app.yaml installs it and
-# writes the auth_oidc block). That integration is a PUBLIC client (PKCE, no
-# client secret), so client_id is a fixed, non-secret value and nothing needs
-# to be stored in SOPS for this app.
+# hass-oidc-auth integration. The init-config container in
+# apps/home-assistant/app.yaml downloads it (pinned + sha256-checked) and writes
+# the managed `auth_oidc` block into configuration.yaml. That block also sets
+# `homeassistant: auth_providers: []`, so local HA username/password logins are
+# disabled — Authentik is the only way in.
+#
+# The integration is a PUBLIC client (PKCE, no client secret), so client_id is a
+# fixed, non-secret value and nothing needs to be stored in SOPS for this app.
+#
+# Access: only members of `homeassistant-users` or `homeassistant-admins` can
+# launch the app (policy binding below). hass-oidc-auth reads the `groups` claim:
+# `homeassistant-admins` -> HA administrator, `homeassistant-users` -> HA user.
+# NOTE: HA applies the role only when the HA user is first created.
+#
+# Group membership is OWNED by this blueprint (`users:` below). Members added by
+# hand in the Authentik UI are removed on the next blueprint apply.
 #
 # Discovery URL (set in apps/home-assistant configuration.yaml):
 #   https://auth-homelab.example.com/application/o/homeassistant/.well-known/openid-configuration
@@ -19,6 +31,41 @@ data:
     metadata:
       name: homelab-homeassistant-oidc
     entries:
+      # Groups that gate access to Home Assistant and map to HA roles.
+      - model: authentik_core.group
+        id: homeassistant-admins-group
+        state: present
+        identifiers:
+          name: homeassistant-admins
+        attrs:
+          is_superuser: false
+          users:
+            - !Find [authentik_core.user, [username, tihon]]
+
+      - model: authentik_core.group
+        id: homeassistant-users-group
+        state: present
+        identifiers:
+          name: homeassistant-users
+        attrs:
+          is_superuser: false
+          users:
+            - !Find [authentik_core.user, [username, maria]]
+            - !Find [authentik_core.user, [username, test]]
+
+      # Adds a `groups` claim (group names) when the client asks for scope `groups`
+      # (hass-oidc-auth requests it by default).
+      - model: authentik_providers_oauth2.scopemapping
+        id: homeassistant-groups-scope
+        state: present
+        identifiers:
+          name: homelab-homeassistant-groups-scope
+        attrs:
+          scope_name: groups
+          description: Group names for Home Assistant role mapping
+          expression: |
+            return {"groups": [group.name for group in request.user.groups.all()]}
+
       - model: authentik_providers_oauth2.oauth2provider
         id: homeassistant-oidc-provider
         state: present
@@ -41,9 +88,11 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+            - !KeyOf homeassistant-groups-scope
           signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
 
       - model: authentik_core.application
+        id: homeassistant-app
         state: present
         identifiers:
           slug: homeassistant
@@ -51,3 +100,23 @@ data:
           name: Home Assistant
           provider: !KeyOf homeassistant-oidc-provider
           meta_launch_url: https://homeassistant-homelab.example.com
+
+      # Access policy: members of either group may log in.
+      - model: authentik_policies_expression.expressionpolicy
+        id: homeassistant-access-policy
+        state: present
+        identifiers:
+          name: homelab-homeassistant-access
+        attrs:
+          expression: |
+            return ak_is_group_member(request.user, name="homeassistant-users") or ak_is_group_member(request.user, name="homeassistant-admins")
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf homeassistant-app
+          policy: !KeyOf homeassistant-access-policy
+        attrs:
+          enabled: true
+          failure_result: false
+          timeout: 30
