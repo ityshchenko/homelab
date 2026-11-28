@@ -3,3 +3,7 @@ kind: Kustomization
 
 resources:
   - app.yaml
+
+# mosquitto-users (MQTT credentials), SOPS-encrypted; KSOPS decrypts at build.
+generators:
+  - secret-generator.yaml

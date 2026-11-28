@@ -1,0 +1,89 @@
+# Authentik IdP — deployed via the official Helm chart as an Argo CD Application.
+# Modern authentik (2026.8+) needs only PostgreSQL (no Redis). We run the bundled
+# Bitnami PostgreSQL. secret_key + DB password come from the SOPS secret
+# `authentik-secrets` (see secret.enc.yaml), which Argo applies first (sync-wave -1).
+#
+# Lives at sync-wave 0 (platform), between infrastructure (<0) and apps (10).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: authentik
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    # 1. The authentik Helm chart with inline values.
+    - repoURL: https://charts.goauthentik.io
+      chart: authentik
+      targetRevision: 2026.8.7
+      helm:
+        releaseName: authentik
+        valuesObject:
+          authentik:
+            # secret_key is injected from the existing secret below via env.
+            postgresql:
+              host: authentik-postgresql
+              name: authentik
+              user: authentik
+              password: "file:///secrets/postgresql_password"
+          global:
+            env:
+              - name: AUTHENTIK_SECRET_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: authentik-secrets
+                    key: secret_key
+            volumes:
+              - name: authentik-secrets
+                secret:
+                  secretName: authentik-secrets
+            volumeMounts:
+              - name: authentik-secrets
+                mountPath: /secrets
+                readOnly: true
+          server:
+            replicas: 1
+            ingress:
+              enabled: true
+              ingressClassName: traefik
+              annotations:
+                cert-manager.io/cluster-issuer: letsencrypt-prod
+              hosts:
+                - auth-homelab.gooddev.space
+              tls:
+                - hosts:
+                    - auth-homelab.gooddev.space
+                  secretName: auth-homelab-tls
+          worker:
+            replicas: 1
+          postgresql:
+            enabled: true
+            auth:
+              username: authentik
+              database: authentik
+              existingSecret: authentik-secrets
+              secretKeys:
+                adminPasswordKey: postgresql_password
+                userPasswordKey: postgresql_password
+            primary:
+              persistence:
+                enabled: true
+                size: 8Gi
+    # 2. The namespace-local resources (SOPS secret + forward-auth middleware).
+    - repoURL: https://github.com/ityshchenko/homelab
+      targetRevision: main
+      path: platform/authentik
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: authentik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
