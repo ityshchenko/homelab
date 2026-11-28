@@ -24,6 +24,33 @@ This setup provides a complete smart home stack running on Kubernetes in namespa
 
 ---
 
+## SSO (Authentik only)
+
+Login is **Authentik only**. Local HA username/password logins are disabled
+(`homeassistant: auth_providers: []`). The `init-config` init container installs
+`hass-oidc-auth` and writes the `# BEGIN sso` … `# END sso` block in
+`configuration.yaml` on every pod start. Groups, roles and members are covered in
+`docs/AUTH.md` → "Home Assistant SSO configuration".
+
+The companion app works too: it opens the Authentik login in its webview.
+
+**Follow-up:** once `tihon` has logged in through Authentik once (and landed in the
+existing admin account), set `automatic_user_linking: false` in
+`apps/home-assistant/app.yaml` and push.
+
+**Break-glass (Authentik down):** temporarily re-enable local login without
+touching git:
+```bash
+kubectl -n home-apps exec deploy/homeassistant -c homeassistant -- \
+  sed -i -e '/^homeassistant:$/d' -e '/^  auth_providers: \[\]$/d' /config/configuration.yaml
+kubectl -n home-apps exec deploy/homeassistant -c homeassistant -- kill 1
+```
+`kill 1` restarts only the container, not the pod, and init containers don't re-run,
+so local login (HA user `tihon`) works until the next pod restart. That restart
+re-applies the managed block. Keep the `tihon` HA password in KeePassXC.
+
+---
+
 ## 1. Initial Home Assistant Setup
 
 1. Open `http://192.168.88.7:8123` or `https://homeassistant-homelab.gooddev.space`.

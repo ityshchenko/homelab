@@ -47,6 +47,9 @@ RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
   application `jellyfin-oidc`, the `jellyfin-users` / `jellyfin-admins` groups, a
   `groups` scope mapping, and an access policy that only admits members of those
   groups. The client_id/secret come from SOPS secret `jellyfin-oidc-secret`.
+- `platform/authentik/blueprint-homeassistant.yaml` — public OIDC provider and
+  application `homeassistant`, the `homeassistant-users` / `homeassistant-admins`
+  groups **including their members**, a `groups` scope mapping, and an access policy.
 - `platform/authentik/blueprint-passkey-first.yaml` — gates the password stage of
   `default-authentication-flow` so users with a registered passkey are asked for
   the passkey instead of a password. Users without a passkey still get the password.
@@ -93,7 +96,7 @@ all authenticated users can reach all apps).
 | Jellyfin       | yes (OIDC)    | **no**       | Browser: "Sign in with Authentik" button (SSO plugin). TV apps: Quick Connect. Access limited to `jellyfin-users` / `jellyfin-admins`. See the Jellyfin section. |
 | qBittorrent    | yes           | yes          | Single-user admin tool; forward-auth is simplest. |
 | Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it. |
-| Home Assistant | yes + OIDC    | **no**       | OIDC login via Authentik (`hass-oidc-auth`, public PKCE client, blueprint `platform/authentik/blueprint-homeassistant.yaml`). Local HA login kept as fallback. See `docs/HOMEASSISTANT.md`. |
+| Home Assistant | OIDC only     | **no**       | Authentik is the only login (`hass-oidc-auth`, public PKCE client). Local HA logins are disabled. Access limited to `homeassistant-users` / `homeassistant-admins`. See the Home Assistant section. |
 
 ## Jellyfin SSO configuration
 
@@ -135,6 +138,33 @@ left at `Default` on purpose. Enforcing "Authentik only" is an open item.
 (hostPath `/mnt/storage/downloads/`). Jellyfin stores libraries in its database,
 not in config files, so add each library in Dashboard → Libraries once, pointing at
 `/media` or `/downloads`.
+
+## Home Assistant SSO configuration
+
+Home Assistant uses [hass-oidc-auth](https://github.com/christiaangoossens/hass-oidc-auth)
+(v1.3.0, pinned by sha256). The `init-config` init container in
+`apps/home-assistant/app.yaml` installs it and rewrites a managed
+`# BEGIN sso` … `# END sso` block in `configuration.yaml` on every pod start. Make
+changes in git, not in the live file.
+
+**Local logins are disabled.** The managed block sets `homeassistant: auth_providers: []`,
+so HA loads no username/password provider. Opening HA sends you straight to Authentik.
+Break-glass: see `docs/HOMEASSISTANT.md`.
+
+**Access and roles.** Membership is set in the blueprint. Edit `users:` there, not
+in the Authentik UI, because the UI changes are reverted on the next apply.
+
+| Group                  | Members           | HA role        |
+| ---------------------- | ----------------- | -------------- |
+| `homeassistant-admins` | `tihon`           | Administrator  |
+| `homeassistant-users`  | `maria`, `test`   | User           |
+
+- Anyone in neither group is rejected by the Authentik policy
+  `homelab-homeassistant-access` (and by hass-oidc-auth, because `roles.user` is set).
+- hass-oidc-auth applies the role **only when it first creates the HA user**. To
+  change someone's role later, also change it in HA (Settings → People → Users).
+- `automatic_user_linking: true` links Authentik `tihon` to the existing HA admin
+  `tihon` on first login. Set it to `false` after that login is done.
 
 ## Migrating off the old Cloudflare auth
 
