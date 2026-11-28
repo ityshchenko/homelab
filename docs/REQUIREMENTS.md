@@ -8,7 +8,7 @@ recovery** item in **KeePassXC** — the ones marked 🔑 are unrecoverable if l
 
 | Item | Where it lives | Why it matters |
 | ---- | -------------- | -------------- |
-| **age private key** | `~/.config/sops/age/keys.txt` (full file contents) + in-cluster as `argocd/sops-age` secret | Decrypts **every** `*.enc.yaml`. Lose it → all committed secrets are unrecoverable. Public recipient `age1fdfwmf2…` is in `.sops.yaml`. |
+| **age private key** | `~/.config/sops/age/keys.txt` (full file contents) + in-cluster as `argocd/sops-age` secret | Decrypts **every** `*.enc.yaml`. Lose it → all committed secrets are unrecoverable. Public recipient `age1h308cwuv…` is in `.sops.yaml`. |
 | **restic repo password** | `RESTIC_PASSWORD` in `apps/_backups/secret.enc.yaml` | Decrypts the Backblaze B2 backup repo. Lose it → backups are unrecoverable. |
 
 To read a generated value for storing in KeePassXC:
