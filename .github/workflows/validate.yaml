@@ -1,0 +1,69 @@
+name: validate
+
+# Validate every kustomize leaf builds and that no plaintext secret is committed.
+# Runs on push/PR to main. This is a safety net for the GitOps repo: broken
+# manifests should fail here, not at Argo CD sync time.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  kustomize-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kustomize + ksops
+        run: |
+          # kustomize
+          curl -sSfL https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh | bash
+          sudo mv kustomize /usr/local/bin/
+          # ksops (for the encrypted-secret leaves)
+          KSOPS_VERSION=v4.5.1
+          curl -sSfL "https://github.com/viaduct-ai/kustomize-sops/releases/download/${KSOPS_VERSION}/ksops_${KSOPS_VERSION#v}_Linux_x86_64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin ksops
+
+      - name: Build leaves without secrets
+        run: |
+          set -e
+          for d in apps/home-assistant apps/mosquitto apps/zigbee2mqtt apps/qbittorrent apps/jellyfin \
+                   infrastructure/multus infrastructure/macvlan; do
+            echo "::group::kustomize build $d"
+            kustomize build "$d"
+            echo "::endgroup::"
+          done
+
+      - name: Build app-of-apps
+        run: kustomize build bootstrap/apps
+
+      # NOTE: leaves with SOPS secrets (cert-manager, cloudflared) need the age
+      # private key to fully render. CI validates their structure only — it does
+      # NOT have the decryption key. We assert the generator + encrypted file exist.
+      - name: Check encrypted-secret leaves are well-formed
+        run: |
+          set -e
+          for d in infrastructure/cert-manager infrastructure/cloudflared; do
+            test -f "$d/secret.enc.yaml" || { echo "missing $d/secret.enc.yaml"; exit 1; }
+            test -f "$d/secret-generator.yaml" || { echo "missing $d/secret-generator.yaml"; exit 1; }
+            grep -q 'ENC\[' "$d/secret.enc.yaml" || { echo "$d/secret.enc.yaml is NOT encrypted!"; exit 1; }
+          done
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail on committed plaintext secrets
+        run: |
+          set -e
+          # No *.env files, no unencrypted Secret manifests with real data.
+          if git ls-files | grep -E '\.env$' | grep -v '\.example$'; then
+            echo "A .env file is tracked — remove it."; exit 1
+          fi
+          # Any *.enc.yaml must actually be encrypted.
+          for f in $(git ls-files '*.enc.yaml'); do
+            grep -q 'ENC\[' "$f" || { echo "$f is tracked but not SOPS-encrypted!"; exit 1; }
+          done
+          echo "No plaintext secrets found."

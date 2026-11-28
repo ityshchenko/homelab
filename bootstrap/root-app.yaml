@@ -1,7 +1,7 @@
 # Root "app-of-apps". Apply this once after Argo CD is installed; it manages all
 # the child Applications under bootstrap/apps/, which in turn manage the cluster.
 #
-# Replace REPO_URL below with this repo's git remote (see docs/BOOTSTRAP.md §5).
+# repoURL is this repo's git remote; targetRevision tracks main (see docs/BOOTSTRAP.md §5).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,7 +12,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: REPO_URL
+    repoURL: https://github.com/ityshchenko/homelab
     targetRevision: main
     path: bootstrap/apps
   destination:
