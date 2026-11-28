@@ -78,24 +78,47 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
 
 ## 5. Argo CD (takes over reconciliation) ⏳
 
-1. Install Argo CD with the KSOPS plugin and the `sops-age` secret mounted
-   (manifests in `bootstrap/argocd/`):
+Repo: `https://github.com/ityshchenko/homelab` (public — Argo pulls over HTTPS,
+no credentials needed; secrets are safe because they are SOPS-encrypted).
+
+1. Create the age key secret so KSOPS can decrypt (see §1):
    ```bash
-   kubectl apply -k bootstrap/argocd
+   kubectl create namespace argocd
+   kubectl -n argocd create secret generic sops-age \
+     --from-file=keys.txt=$HOME/.config/sops/age/keys.txt
    ```
-2. Register this git repo (read-only deploy key, stored encrypted).
-3. Apply the root app-of-apps, which reconciles `infrastructure/` → `platform/`
-   → `apps/` by sync-wave:
+2. Install Argo CD + the KSOPS plugin (server-side apply — upstream manifests are
+   large):
+   ```bash
+   kubectl apply -k bootstrap/argocd --server-side --force-conflicts
+   kubectl -n argocd rollout status deploy/argocd-repo-server
+   ```
+
+### Non-destructive first sync (adopt, don't prune)
+
+The live cluster already runs these workloads. To let Argo **adopt** them without
+risk of deleting anything, do the first pass with prune + self-heal OFF, review,
+then turn them on.
+
+3. Temporarily disable auto-prune/self-heal in the child Applications before the
+   first sync — e.g. comment out the `automated:` block in `bootstrap/apps/*.yaml`
+   on a throwaway local branch, or apply with them already set to manual. Then
+   apply the root app-of-apps:
    ```bash
    kubectl apply -f bootstrap/root-app.yaml
    ```
-4. Watch everything go green:
+4. Review in the Argo UI / CLI that every Application is `Synced`/`Healthy` and
+   that the diff against the live cluster is empty (no unexpected deletions):
    ```bash
    kubectl -n argocd get applications
+   argocd app diff root            # if the argocd CLI is installed
    ```
+5. Once the diffs look clean, restore `automated: { prune: true, selfHeal: true }`
+   (the committed default) and commit/push. Argo picks it up on the next refresh.
 
 From here on, **do not `kubectl apply` app manifests by hand** — commit to `main`
-and let Argo reconcile.
+and let Argo reconcile. A GitHub Actions workflow (`.github/workflows/validate.yaml`)
+builds every leaf and blocks plaintext secrets on each push.
 
 ## 6. Platform + apps ⏳
 
