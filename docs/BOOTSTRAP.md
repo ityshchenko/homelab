@@ -1,0 +1,124 @@
+# Bootstrap — rebuild the cluster from scratch
+
+Reproducible, step-by-step build of the homelab on a fresh `nuc-01`. Ordered so
+each step only depends on earlier ones. Commands run from a workstation with
+`kubectl`, `helm`, `kustomize`, `sops`, and `age` installed unless noted.
+
+> Status legend: ✅ already in place on the live cluster · ⏳ added by a later
+> phase of the current rebuild (see the plan). Steps are written so a clean
+> rebuild performs all of them in order.
+
+## 0. Host OS + k3s (on the NUC)
+
+1. Ubuntu Server (24.04+). Static lease for `eno1` → `192.168.88.7`.
+2. Prepare storage mounts: NVMe at `/`, SATA at `/mnt/storage` (fstab), and
+   create `/mnt/storage/downloads`.
+3. Install k3s (control-plane). Traefik ships with k3s; we keep it and feed it
+   values from `infrastructure/traefik/traefik-values.yaml`:
+   ```bash
+   curl -sfL https://get.k3s.io | sh -s - server \
+     --write-kubeconfig-mode 0644 \
+     --tls-san 192.168.88.7
+   ```
+4. Copy `/etc/rancher/k3s/k3s.yaml` to your workstation as a kubeconfig context
+   (rewrite `server:` to `https://192.168.88.7:6443`). This repo uses the
+   context name `homelab-cluster`.
+
+## 1. Secrets tooling (SOPS + age) ⏳
+
+See [SECRETS.md](SECRETS.md) for the full workflow. In short:
+
+1. Generate the age key (kept OFF the repo) and record the public recipient in
+   `.sops.yaml`.
+2. Create the age key secret in-cluster so KSOPS/Argo can decrypt:
+   ```bash
+   kubectl create namespace argocd
+   kubectl -n argocd create secret generic sops-age \
+     --from-file=keys.txt=$HOME/.config/sops/age/keys.txt
+   ```
+
+## 2. CNI + networking
+
+1. **Multus** (multi-NIC):
+   ```bash
+   kubectl apply -k infrastructure/multus
+   ```
+2. **Macvlan NADs** for `eno1`/`eno2`:
+   ```bash
+   kubectl apply -k infrastructure/macvlan
+   ```
+   Details and the routing rationale: [NETWORKING.md](NETWORKING.md).
+
+## 3. cert-manager + ClusterIssuer
+
+1. Install the cert-manager controller (Helm, CRDs included):
+   ```bash
+   helm repo add jetstack https://charts.jetstack.io
+   helm install cert-manager jetstack/cert-manager \
+     -n cert-manager --create-namespace \
+     --set crds.enabled=true
+   ```
+2. The Cloudflare DNS-01 token secret is committed encrypted as
+   `infrastructure/cert-manager/secret.enc.yaml` ⏳. Apply the issuer + secret:
+   ```bash
+   kubectl apply -k infrastructure/cert-manager   # via Argo once bootstrapped
+   ```
+
+## 4. Cloudflare Tunnel (cloudflared)
+
+1. Tunnel is created in the Cloudflare Zero Trust dashboard; the token is stored
+   encrypted as `infrastructure/cloudflared/secret.enc.yaml` ⏳.
+2. Public hostnames (`*-homelab.example.com`) map to `traefik.traefik:80` /
+   `kube-system` Traefik service. Managed in the dashboard (or Terraform — see
+   the reference repo noted in the plan).
+3. Deploy:
+   ```bash
+   kubectl apply -k infrastructure/cloudflared
+   ```
+
+## 5. Argo CD (takes over reconciliation) ⏳
+
+1. Install Argo CD with the KSOPS plugin and the `sops-age` secret mounted
+   (manifests in `bootstrap/argocd/`):
+   ```bash
+   kubectl apply -k bootstrap/argocd
+   ```
+2. Register this git repo (read-only deploy key, stored encrypted).
+3. Apply the root app-of-apps, which reconciles `infrastructure/` → `platform/`
+   → `apps/` by sync-wave:
+   ```bash
+   kubectl apply -f bootstrap/root-app.yaml
+   ```
+4. Watch everything go green:
+   ```bash
+   kubectl -n argocd get applications
+   ```
+
+From here on, **do not `kubectl apply` app manifests by hand** — commit to `main`
+and let Argo reconcile.
+
+## 6. Platform + apps ⏳
+
+Reconciled automatically by the root app once step 5 is green:
+
+- `platform/authentik` — identity provider; see [AUTH.md](AUTH.md).
+- `platform/monitoring` — metrics/dashboards.
+- `apps/*` — Home Assistant, Mosquitto, Zigbee2MQTT, qBittorrent, Jellyfin.
+
+## 7. One-time host touches (previously the `add-ssh-key` Job)
+
+The old repo shipped a Job that appended an SSH key to the host. That is host
+provisioning, not a workload — do it during step 0 instead:
+
+```bash
+ssh-copy-id nuc-01
+```
+
+## Verify
+
+```bash
+kubectl --context homelab-cluster get nodes
+kubectl --context homelab-cluster -n argocd get applications      # all Synced/Healthy
+kubectl --context homelab-cluster get pods -A | grep -vE 'Running|Completed'   # empty
+curl -I https://homeassistant-homelab.example.com               # 200/302 via tunnel
+```
