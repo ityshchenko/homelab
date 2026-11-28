@@ -30,6 +30,10 @@ spec:
       labels:
         app: homeassistant
     spec:
+      # Pin to the NUC: hostNetwork + host-level device/mDNS integrations are
+      # NUC-specific. No-op while single-node.
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       initContainers:
