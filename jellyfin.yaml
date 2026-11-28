@@ -1,0 +1,153 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellyfin-config
+  namespace: home-apps
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyfin
+  namespace: home-apps
+  labels:
+    app: jellyfin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: jellyfin
+  template:
+    metadata:
+      labels:
+        app: jellyfin
+      annotations:
+        k8s.v1.cni.cncf.io/networks: macvlan-eno2-routed
+    spec:
+      initContainers:
+        - name: init-routes
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              ETH0_GW=$(ip route show 10.42.0.0/16 | awk '{print $3}')
+              if [ -z "$ETH0_GW" ]; then
+                ETH0_GW=$(ip route show dev eth0 | awk '/default via/ {print $3}')
+              fi
+              if [ -n "$ETH0_GW" ]; then
+                echo "Adding cluster service route via Flannel gateway $ETH0_GW"
+                ip route add 10.43.0.0/16 via "$ETH0_GW" dev eth0 || true
+              fi
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+      containers:
+        - name: jellyfin
+          image: lscr.io/linuxserver/jellyfin:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "100"
+            - name: TZ
+              value: "Etc/UTC"
+          ports:
+            - name: http
+              containerPort: 8096
+              protocol: TCP
+            - name: discovery
+              containerPort: 7359
+              protocol: UDP
+            - name: dlna
+              containerPort: 1900
+              protocol: UDP
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 4000m
+              memory: 4096Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: cache
+              mountPath: /cache
+            - name: media
+              mountPath: /media
+            - name: downloads
+              mountPath: /downloads
+            - name: dri
+              mountPath: /dev/dri
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: jellyfin-config
+        - name: cache
+          emptyDir: {}
+        - name: media
+          hostPath:
+            path: /mnt/storage/downloads/
+            type: Directory
+        - name: downloads
+          hostPath:
+            path: /mnt/storage/downloads/
+            type: Directory
+        - name: dri
+          hostPath:
+            path: /dev/dri
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellyfin
+  namespace: home-apps
+  labels:
+    app: jellyfin
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8096
+      targetPort: 8096
+      protocol: TCP
+  selector:
+    app: jellyfin
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jellyfin-ingress
+  namespace: home-apps
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - jellyfin-homelab.example.com
+      secretName: jellyfin-homelab-tls
+  rules:
+    - host: jellyfin-homelab.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: jellyfin
+                port:
+                  number: 8096
