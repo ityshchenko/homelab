@@ -76,7 +76,9 @@ all authenticated users can reach all apps).
 3. Passkey-first login is declarative (`blueprint-passkey-first.yaml`): once a user
    has a passkey, the login flow skips the password and asks for the passkey. Users
    with no passkey keep the password prompt. No UI change is needed.
-   Keep a recovery path for passkey users (a backup TOTP or the `akadmin` account).
+   Passkey users are validated by a WebAuthn-only stage (user verification
+   required); TOTP and recovery codes are deliberately not accepted for them, since
+   there is no password in that path. Keep a recovery path (the `akadmin` account).
 
 ## Notes per app
 
