@@ -1,0 +1,45 @@
+# Adds KSOPS to argocd-repo-server so Argo can build Kustomize overlays whose
+# leaves use a `generators:` entry of kind: ksops to decrypt *.enc.yaml.
+#
+# How it works:
+#  - initContainer `install-ksops` runs `ksops install` (v4.5+ subcommand — the
+#    image is distroless, so the old shell-copy pattern no longer works) to drop
+#    the `ksops` binary into a shared emptyDir. Argo already ships kustomize, so
+#    we do NOT pass --with-kustomize.
+#  - the age private key is mounted read-only from the `sops-age` secret; KSOPS
+#    reads SOPS_AGE_KEY_FILE to decrypt.
+#  - repo-wide, argocd-cm sets kustomize.buildOptions to enable exec plugins.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-repo-server
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: install-ksops
+          image: viaductoss/ksops:v4.5.1
+          command: ["/usr/local/bin/ksops", "install", "/custom-tools"]
+          volumeMounts:
+            - name: custom-tools
+              mountPath: /custom-tools
+      containers:
+        - name: argocd-repo-server
+          env:
+            - name: XDG_CONFIG_HOME
+              value: /.config
+            - name: SOPS_AGE_KEY_FILE
+              value: /.config/sops/age/keys.txt
+          volumeMounts:
+            - name: custom-tools
+              mountPath: /usr/local/bin/ksops
+              subPath: ksops
+            - name: sops-age
+              mountPath: /.config/sops/age
+              readOnly: true
+      volumes:
+        - name: custom-tools
+          emptyDir: {}
+        - name: sops-age
+          secret:
+            secretName: sops-age

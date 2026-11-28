@@ -1,0 +1,26 @@
+# Root "app-of-apps". Apply this once after Argo CD is installed; it manages all
+# the child Applications under bootstrap/apps/, which in turn manage the cluster.
+#
+# Replace REPO_URL below with this repo's git remote (see docs/BOOTSTRAP.md §5).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: REPO_URL
+    targetRevision: main
+    path: bootstrap/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
