@@ -102,6 +102,16 @@ spec:
                   secretName: auth-homelab-tls
           worker:
             replicas: 1
+            # Stateless background worker: prefer the rpi5, fall back to nuc-01.
+            affinity:
+              nodeAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    preference:
+                      matchExpressions:
+                        - key: kubernetes.io/hostname
+                          operator: In
+                          values: [rpi5]
           postgresql:
             enabled: true
             auth:
