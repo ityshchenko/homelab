@@ -2,9 +2,10 @@
 #
 # Stock default-authentication-flow is: identification -> password -> MFA validation.
 # This blueprint gates the password stage so it is SKIPPED for users that have a
-# WebAuthn device. The existing MFA validation stage (order 30, already allows
-# WebAuthn) then prompts for the passkey instead. Users without a passkey keep the
-# password prompt, unchanged.
+# WebAuthn device. A dedicated WebAuthn-only validation stage (order 25, user
+# verification required) then prompts for the passkey, and the stock MFA stage
+# (order 30, which also accepts TOTP/recovery codes) is skipped for those users.
+# Users without a passkey keep password + MFA, unchanged.
 #
 # Safety: any error inside the expression falls back to showing the password stage,
 # so a bug here cannot lock everyone out. Keep the akadmin password as a break-glass.
@@ -58,5 +59,63 @@ data:
           policy: !KeyOf passkey-skips-password
         attrs:
           # If the policy itself errors out, keep the password stage (fail open to password).
+          failure_result: true
+          enabled: true
+
+      # --- Passkey-only second step -------------------------------------------
+      # The stock MFA stage (order 30) accepts TOTP/static/SMS/etc. With the
+      # password skipped that would let a passkey user sign in with a TOTP or
+      # recovery code alone, which is weaker than a password. So passkey users get
+      # a dedicated WebAuthn-only validation stage (user verification required),
+      # and the stock MFA stage is skipped for them.
+      - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+        id: passkey-only-stage
+        identifiers:
+          name: homelab-passkey-only
+        attrs:
+          device_classes:
+            - webauthn
+          not_configured_action: deny
+          webauthn_user_verification: required
+
+      # Runs only when the user HAS a passkey (policy is negated). On policy error
+      # the stage is NOT run (failure_result false), falling back to password + MFA.
+      - model: authentik_flows.flowstagebinding
+        id: passkey-only-binding
+        identifiers:
+          order: 25
+          stage: !KeyOf passkey-only-stage
+          target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+        attrs:
+          re_evaluate_policies: true
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf passkey-only-binding
+          policy: !KeyOf passkey-skips-password
+        attrs:
+          negate: true
+          failure_result: false
+          enabled: true
+
+      # Stock MFA stage only for users WITHOUT a passkey (they still do password + MFA).
+      - model: authentik_flows.flowstagebinding
+        id: passkey-first-mfa-binding
+        identifiers:
+          order: 30
+          stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+          target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+        attrs:
+          re_evaluate_policies: true
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf passkey-first-mfa-binding
+          policy: !KeyOf passkey-skips-password
+        attrs:
           failure_result: true
           enabled: true

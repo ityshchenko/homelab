@@ -13,9 +13,9 @@ data:
       <SamlConfigs />
       <OidConfigs>
         <item>
-          <key>authentik</key>
+          <key><string>authentik</string></key>
           <value>
-            <PluginConfiguration>
+            <OidConfig>
             <OidEndpoint>https://auth-homelab.gooddev.space/application/o/jellyfin-oidc/</OidEndpoint>
             <OidClientId>${OIDC_CLIENT_ID}</OidClientId>
             <OidSecret>${OIDC_CLIENT_SECRET}</OidSecret>
@@ -43,7 +43,7 @@ data:
             <DoNotValidateEndpoints>false</DoNotValidateEndpoints>
             <DoNotValidateIssuerName>false</DoNotValidateIssuerName>
             <DoNotLoadProfile>false</DoNotLoadProfile>
-            </PluginConfiguration>
+            </OidConfig>
           </value>
         </item>
       </OidConfigs>
