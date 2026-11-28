@@ -25,7 +25,7 @@ SMB share). See [docs/NETWORKING.md](docs/NETWORKING.md).
 bootstrap/        # one-time cluster bootstrap (Argo CD + KSOPS, root app-of-apps)
 infrastructure/   # cluster-wide services, reconciled first (sync-waves)
   cert-manager/     ClusterIssuer (controller installed via Helm at bootstrap)
-  traefik/          Traefik ingress values (k3s-bundled Traefik)
+  traefik/          Traefik Helm values (installed with Helm in ns `traefik`, not by Argo)
   multus/           Multus CNI (multi-NIC)
   macvlan/          NetworkAttachmentDefinitions for eno1/eno2
   cloudflared/      Cloudflare Tunnel deployment
@@ -58,6 +58,7 @@ works standalone) wrapped by an Argo CD `Application`.
 ## Getting started
 
 - **Rebuild the cluster from scratch:** [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md)
+- **How sync works / add an app:** [docs/ARGOCD.md](docs/ARGOCD.md)
 - **Secrets you must provide:** [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 - **Work with secrets (SOPS):** [docs/SECRETS.md](docs/SECRETS.md)
 - **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
@@ -72,4 +73,5 @@ works standalone) wrapped by an Argo CD `Application`.
 - Secrets live beside the manifests that use them as `secret.enc.yaml`
   (SOPS-encrypted). Never commit a plaintext secret — see [docs/SECRETS.md](docs/SECRETS.md).
 - Sync order is controlled with `argocd.argoproj.io/sync-wave` annotations:
-  secrets → cert-manager/CRDs → traefik/multus/macvlan → cloudflared → platform → apps.
+  multus → macvlan → cert-manager → cloudflared → platform (authentik, monitoring) → apps.
+  See [docs/ARGOCD.md](docs/ARGOCD.md).

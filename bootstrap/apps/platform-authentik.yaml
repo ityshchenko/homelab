@@ -1,7 +1,8 @@
 # Authentik IdP — deployed via the official Helm chart as an Argo CD Application.
 # Modern authentik (2026.8+) needs only PostgreSQL (no Redis). We run the bundled
 # Bitnami PostgreSQL. secret_key + DB password come from the SOPS secret
-# `authentik-secrets` (see secret.enc.yaml), which Argo applies first (sync-wave -1).
+# `authentik-secrets` (platform/authentik/secret.enc.yaml, decrypted by KSOPS from the
+# git source). It has no sync-wave of its own; pods wait for it until it exists.
 #
 # Lives at sync-wave 0 (platform), between infrastructure (<0) and apps (10).
 apiVersion: argoproj.io/v1alpha1
