@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# home-apps namespace is created by apps/namespace.yaml (aggregated below)
+resources:
+  - app.yaml
+  - backup-onedrive.yaml
