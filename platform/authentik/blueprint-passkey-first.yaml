@@ -1,0 +1,62 @@
+# Blueprint: passkey-first login for users who have a passkey registered.
+#
+# Stock default-authentication-flow is: identification -> password -> MFA validation.
+# This blueprint gates the password stage so it is SKIPPED for users that have a
+# WebAuthn device. The existing MFA validation stage (order 30, already allows
+# WebAuthn) then prompts for the passkey instead. Users without a passkey keep the
+# password prompt, unchanged.
+#
+# Safety: any error inside the expression falls back to showing the password stage,
+# so a bug here cannot lock everyone out. Keep the akadmin password as a break-glass.
+#
+# Applied automatically by authentik on startup (mounted at /blueprints/custom/passkey/).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprint-passkey-first
+  namespace: authentik
+data:
+  passkey-first.yaml: |
+    version: 1
+    metadata:
+      name: homelab-passkey-first
+    entries:
+      # True = run the password stage (no passkey, or anything unexpected).
+      # False = skip it (user has a WebAuthn device).
+      - model: authentik_policies_expression.expressionpolicy
+        id: passkey-skips-password
+        identifiers:
+          name: homelab-passkey-skips-password
+        attrs:
+          expression: |
+            try:
+                flow_plan = request.context.get("flow_plan")
+                pending_user = flow_plan.context.get("pending_user") if flow_plan else None
+                if pending_user is None:
+                    return True
+                return not ak_user_has_authenticator(pending_user, "webauthn")
+            except Exception:
+                return True
+
+      # Password stage in the default authentication flow (created by the stock
+      # blueprint; matched here by its identifiers). policy_engine_mode "all" means
+      # the password stage only runs when the policy below passes.
+      - model: authentik_flows.flowstagebinding
+        id: passkey-first-password-binding
+        identifiers:
+          order: 20
+          stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+          target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+        attrs:
+          re_evaluate_policies: true
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf passkey-first-password-binding
+          policy: !KeyOf passkey-skips-password
+        attrs:
+          # If the policy itself errors out, keep the password stage (fail open to password).
+          failure_result: true
+          enabled: true

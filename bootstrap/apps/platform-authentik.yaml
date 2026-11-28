@@ -47,6 +47,12 @@ spec:
               - name: authentik-blueprints-ldap
                 configMap:
                   name: authentik-blueprint-ldap
+              - name: authentik-blueprints-homeassistant
+                configMap:
+                  name: authentik-blueprint-homeassistant
+              - name: authentik-blueprints-passkey-first
+                configMap:
+                  name: authentik-blueprint-passkey-first
             volumeMounts:
               - name: authentik-secrets
                 mountPath: /secrets
@@ -56,6 +62,12 @@ spec:
                 readOnly: true
               - name: authentik-blueprints-ldap
                 mountPath: /blueprints/custom/ldap
+                readOnly: true
+              - name: authentik-blueprints-homeassistant
+                mountPath: /blueprints/custom/homeassistant
+                readOnly: true
+              - name: authentik-blueprints-passkey-first
+                mountPath: /blueprints/custom/passkey
                 readOnly: true
           server:
             replicas: 1
