@@ -1,18 +1,22 @@
 ---
-# Restic backup of all persistent-volume data.
+# Restic backup of cluster state + persistent-volume data to Backblaze B2.
 #
-# local-path stores every PVC under /var/lib/rancher/k3s/storage on the host, so
-# one read-only hostPath mount captures HA config, authentik PostgreSQL, z2m,
-# mosquitto, grafana, prometheus, etc. The restic repo lives on the 2 TB SATA
-# SSD (/mnt/storage/backups/restic). For offsite, add a second CronJob with a
-# cloud restic backend (B2/S3) — see docs/BACKUPS.md.
+# What's captured (one read-only hostPath each):
+#   - /var/lib/rancher/k3s/server/db  -> k3s datastore (SQLite state.db; this
+#     cluster uses the embedded SQLite datastore, not etcd).
+#   - /var/lib/rancher/k3s/storage    -> every local-path PVC (HA config,
+#     authentik PostgreSQL, z2m, mosquitto, grafana, prometheus, ...).
+# Media under /mnt/storage/downloads is intentionally excluded (large, reproducible).
 #
-# Repo password + (optional) offsite creds come from the SOPS secret
-# `restic-secret`. Runs daily at 02:30 (before the HA->OneDrive job at 03:00).
+# Backend: Backblaze B2 (offsite). Retention: TTL 30 days — snapshots older than
+# 30 days are forgotten and pruned on each run.
+#
+# Credentials come from the SOPS secret `restic-secret` (repo password + B2 keys
+# + repository URL). Runs daily at 02:30 (before the HA->OneDrive job at 03:00).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: restic-pv-backup
+  name: restic-backup
   namespace: home-apps
 spec:
   schedule: "30 2 * * *"
@@ -24,51 +28,48 @@ spec:
       template:
         metadata:
           labels:
-            app: restic-pv-backup
+            app: restic-backup
         spec:
           restartPolicy: OnFailure
-          # Pin to the control-plane node where local-path data physically lives.
+          # Pin to the control-plane node where the datastore + local-path data live.
           nodeSelector:
             kubernetes.io/hostname: nuc-01
           containers:
             - name: restic
               image: restic/restic:0.18.2
-              env:
-                - name: RESTIC_REPOSITORY
-                  value: /repo
-                - name: RESTIC_PASSWORD
-                  valueFrom:
-                    secretKeyRef:
-                      name: restic-secret
-                      key: repo-password
+              envFrom:
+                # Provides RESTIC_REPOSITORY (b2:bucket:path), RESTIC_PASSWORD,
+                # B2_ACCOUNT_ID, B2_ACCOUNT_KEY.
+                - secretRef:
+                    name: restic-secret
               command:
                 - /bin/sh
                 - -c
                 - |
                   set -e
-                  # Initialize the repo on first run (idempotent).
-                  restic snapshots >/dev/null 2>&1 || restic init
-                  echo "Backing up PV data..."
-                  restic backup /data \
+                  # Initialize the B2 repo on first run (idempotent).
+                  restic cat config >/dev/null 2>&1 || restic init
+                  echo "Backing up k3s datastore + PV data to B2..."
+                  restic backup /datastore /pvdata \
                     --host nuc-01 \
-                    --tag pv --tag k3s-local-path \
-                    --exclude '/data/*_home-apps_qbittorrent-config/**/cache/**'
-                  echo "Pruning to retention policy..."
-                  restic forget --prune \
-                    --keep-daily 7 --keep-weekly 4 --keep-monthly 6
+                    --tag config --tag k3s \
+                    --exclude '/pvdata/*_home-apps_qbittorrent-config/**/cache/**'
+                  echo "Applying 30-day TTL (forget + prune)..."
+                  restic forget --prune --keep-within 30d
                   restic snapshots --compact
               volumeMounts:
-                - name: pv-data
-                  mountPath: /data
+                - name: datastore
+                  mountPath: /datastore
                   readOnly: true
-                - name: repo
-                  mountPath: /repo
+                - name: pvdata
+                  mountPath: /pvdata
+                  readOnly: true
           volumes:
-            - name: pv-data
+            - name: datastore
+              hostPath:
+                path: /var/lib/rancher/k3s/server/db
+                type: Directory
+            - name: pvdata
               hostPath:
                 path: /var/lib/rancher/k3s/storage
                 type: Directory
-            - name: repo
-              hostPath:
-                path: /mnt/storage/backups/restic
-                type: DirectoryOrCreate

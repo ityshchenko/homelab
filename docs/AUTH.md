@@ -69,11 +69,35 @@ but that is optional.)
 | Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it.  |
 | Home Assistant | yes           | **no**       | HA dislikes being proxied for auth (breaks mobile app / API tokens). Left on HA's own login. To add SSO later, use HA's OIDC/OAuth integration against Authentik rather than forward-auth. |
 
+## Migrating off the old Cloudflare auth
+
+Before Authentik, the public services relied on **Cloudflare Access** email-OTP
+policies (configured in the Cloudflare Zero Trust dashboard, not in this repo).
+Authentik forward-auth now replaces that. Once SSO is confirmed working end-to-end
+for each host, remove the Cloudflare side so you don't have two auth gates:
+
+1. **Cloudflare Zero Trust dashboard → Access → Applications.** Delete (or disable)
+   the Access applications/policies for `jellyfin-`, `qbittorrent-`, `z2m-`,
+   `grafana-`, `auth-homelab.gooddev.space`. Leave the **Tunnel** and the public
+   hostname routes intact — only the Access *policies* go.
+2. Confirm each host still prompts for login — now via Authentik, not the
+   Cloudflare email code.
+3. Keep Home Assistant's handling as-is (its own login; no Cloudflare Access, no
+   forward-auth — see the per-app table above).
+
+> Order matters: enable + verify Authentik forward-auth first, then remove
+> Cloudflare Access. If you remove CF Access first, the services are briefly
+> unauthenticated at the edge until Authentik is confirmed.
+
 ## Cleanup after rollout
 
 Once forward-auth is confirmed working on qBittorrent, remove the now-unused
-basicAuth secret/middleware:
+Traefik basicAuth that predated Authentik:
 - `qbittorrent-basic-auth` secret (home-apps)
 - `qbittorrent-auth` Middleware (home-apps)
 
-These were created out-of-band (not in git); delete with `kubectl delete`.
+These were created out-of-band (not in git); delete with `kubectl delete`:
+```bash
+kubectl -n home-apps delete middleware qbittorrent-auth
+kubectl -n home-apps delete secret qbittorrent-basic-auth
+```

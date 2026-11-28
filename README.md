@@ -58,7 +58,8 @@ works standalone) wrapped by an Argo CD `Application`.
 ## Getting started
 
 - **Rebuild the cluster from scratch:** [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md)
-- **Work with secrets:** [docs/SECRETS.md](docs/SECRETS.md)
+- **Secrets you must provide:** [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+- **Work with secrets (SOPS):** [docs/SECRETS.md](docs/SECRETS.md)
 - **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
 - **Authentication / SSO:** [docs/AUTH.md](docs/AUTH.md)
 - **Add the Raspberry Pi worker:** [docs/RPI-NODE.md](docs/RPI-NODE.md) — planned; not joined yet

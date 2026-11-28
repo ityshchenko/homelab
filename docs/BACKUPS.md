@@ -1,80 +1,98 @@
 # Backups & restore
 
-Three layers, smallest blast radius first:
+Everything is backed up **offsite to Backblaze B2** with a **30-day TTL**
+(snapshots older than 30 days are forgotten and pruned on each run). The GitOps
+repo itself (git remote) is the backup of all *desired* state; the jobs below
+cover *runtime* state that isn't in git.
 
 | Layer | What | Where | How |
 | ----- | ---- | ----- | --- |
-| Cluster state | k3s datastore (etcd/sqlite), all k8s objects | local + offsite | k3s built-in snapshots |
-| PV data | every PVC (HA config, authentik PG, z2m, mosquitto, grafana, prometheus) | `/mnt/storage/backups/restic` (+ optional offsite) | `restic-pv-backup` CronJob |
+| Cluster state | k3s datastore (**SQLite** `state.db`) + all k8s objects | B2 | `restic-backup` CronJob |
+| PV data | every PVC (HA config, authentik PG, z2m, mosquitto, grafana, prometheus) | B2 | `restic-backup` CronJob |
 | App export | Home Assistant config/backups | OneDrive | `homeassistant-onedrive-backup` CronJob |
 
-The GitOps repo itself (git remote) is the backup of all *desired* state — the
-above cover *runtime* state that isn't in git.
+> **Datastore note:** this cluster uses k3s's **embedded SQLite** datastore
+> (single server, no `--cluster-init`), *not* etcd. So there is no
+> `k3s etcd-snapshot`; the datastore is the file `state.db` under
+> `/var/lib/rancher/k3s/server/db`, which the restic job backs up directly.
 
-## 1. k3s datastore snapshots
-
-k3s snapshots its datastore automatically. Configure on the server (host-level,
-see `docs/BOOTSTRAP.md` §0 — not a workload):
-
-```
-# /etc/rancher/k3s/config.yaml
-etcd-snapshot-schedule-cron: "0 */12 * * *"
-etcd-snapshot-retention: 14
-etcd-snapshot-dir: /mnt/storage/backups/etcd-snapshots
-```
-
-Snapshots land in `etcd-snapshot-dir`. Copy them offsite (the restic job below
-includes that directory, since it lives under `/mnt/storage/backups`).
-
-List / restore:
-```bash
-sudo k3s etcd-snapshot list
-# Restore (DESTRUCTIVE — stops k3s, replaces datastore):
-sudo systemctl stop k3s
-sudo k3s server --cluster-reset \
-  --cluster-reset-restore-path=/mnt/storage/backups/etcd-snapshots/<snapshot>
-sudo systemctl start k3s
-```
-
-## 2. restic PV-data backup
+## 1. restic → Backblaze B2 (`restic-backup` CronJob)
 
 `apps/_backups/restic-backup.yaml` runs daily at 02:30, pinned to `nuc-01`. It
-mounts `/var/lib/rancher/k3s/storage` (where local-path keeps every PVC)
-read-only and backs it up to a restic repo on the SATA SSD. Retention:
-7 daily / 4 weekly / 6 monthly. Repo password is in the `restic-secret` SOPS
-secret — **back that password up off-cluster**; without it the repo is lost.
+mounts two host paths read-only and backs them up to a B2 bucket:
 
-Inspect / restore:
+- `/var/lib/rancher/k3s/server/db` → the SQLite datastore (cluster state).
+- `/var/lib/rancher/k3s/storage` → every local-path PVC.
+
+Retention is a 30-day TTL: `restic forget --prune --keep-within 30d`.
+
+Credentials (`restic-secret`, SOPS) — set the B2 values before first run
+(see [REQUIREMENTS.md](REQUIREMENTS.md)):
+`RESTIC_PASSWORD`, `RESTIC_REPOSITORY=b2:<bucket>:homelab`, `B2_ACCOUNT_ID`,
+`B2_ACCOUNT_KEY`. **Back up `RESTIC_PASSWORD` in KeePassXC** — without it the B2
+repo is unrecoverable.
+
+### Inspect / restore
+Run restic from a throwaway pod with the same secret, or locally with the B2
+env + restic installed:
 ```bash
-# From a shell with restic + the repo mounted (or exec into a throwaway pod):
-export RESTIC_REPOSITORY=/mnt/storage/backups/restic
-export RESTIC_PASSWORD=...        # from the restic-secret
+export RESTIC_REPOSITORY=b2:<bucket>:homelab RESTIC_PASSWORD=... \
+       B2_ACCOUNT_ID=... B2_ACCOUNT_KEY=...
 restic snapshots
+# Restore a single app's PVC:
 restic restore latest --target /restore --include '*homeassistant-config*'
-# Then stop the app, copy files back into its PVC dir, restart.
+# Then stop the app, copy files into its PVC dir on the host, restart.
 ```
 
-### Offsite (recommended, not yet enabled)
-Add a second CronJob with a cloud backend (Backblaze B2 / S3) by setting
-`RESTIC_REPOSITORY=b2:bucket:path` and the B2/S3 creds as extra keys in
-`restic-secret`. Keep the same `restic backup` invocation.
+## 2. k3s host config + datastore — snapshot & restore
+
+The restic job captures `state.db` live, which is adequate for this single-node
+SQLite setup. For a clean, point-in-time datastore snapshot (e.g. before a risky
+change), stop k3s briefly so SQLite isn't mid-write:
+
+```bash
+# On nuc-01 — snapshot the datastore + host config:
+sudo systemctl stop k3s
+sudo tar czf /mnt/storage/backups/k3s-state-$(date +%F).tar.gz \
+  /var/lib/rancher/k3s/server/db \
+  /var/lib/rancher/k3s/server/token \
+  /etc/rancher/k3s
+sudo systemctl start k3s
+```
+The restic job also backs this directory up to B2 on its next run.
+
+### Full restore onto a fresh host
+```bash
+# 1. Reinstall k3s (same version) but don't let it start a fresh DB yet:
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.36.5+k3s1 \
+  INSTALL_K3S_SKIP_START=true sh -s - server --write-kubeconfig-mode 0644
+# 2. Restore the datastore + token + config from the tarball (or from restic):
+sudo tar xzf k3s-state-YYYY-MM-DD.tar.gz -C /
+# 3. Restore PV data from restic into /var/lib/rancher/k3s/storage.
+# 4. Start k3s; it comes up with the previous cluster state:
+sudo systemctl start k3s
+kubectl get nodes,pods -A
+```
+
+> After a bare-metal rebuild you can alternatively skip the datastore restore and
+> let **Argo CD re-create everything from git** (the reproducible path — see
+> [BOOTSTRAP.md](BOOTSTRAP.md)); restore PV data from restic for stateful apps.
 
 ## 3. Home Assistant → OneDrive
 
-`apps/home-assistant/backup-onedrive.yaml` syncs HA's `/config/backups` (or a
-filtered `/config`) to OneDrive daily at 03:00 via rclone. Credentials:
-`rclone-onedrive-config` secret (out-of-band; see that file's header). This is
-app-level convenience on top of the restic PV backup.
+`apps/home-assistant/backup-onedrive.yaml` syncs HA's `/config/backups` to
+OneDrive daily at 03:00 via rclone (`rclone-onedrive-config` secret, out-of-band).
+App-level convenience on top of the restic PV backup.
 
 ## What is NOT backed up
 
 - `/mnt/storage/downloads` (media/torrents) — large and reproducible; excluded
-  on purpose. Back up manually if any of it is irreplaceable.
-- Secrets that live only out-of-band (not in SOPS) — `rclone-onedrive-config`.
-  Re-create from the documented steps if lost.
+  on purpose.
+- Secrets that live only out-of-band — `rclone-onedrive-config`. Re-create from
+  the documented steps if lost.
 
 ## Restore drill
 
-Test restore end-to-end at least once (per the plan's verification): pick a
-non-critical PVC, restore it to `/restore`, diff against live, confirm the files
-match. Document the date you last verified here.
+Test restore end-to-end at least once: pick a non-critical PVC, restore it to
+`/restore`, diff against live, confirm the files match. Record the date you last
+verified here: **(not yet verified)**.
