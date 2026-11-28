@@ -1,6 +1,9 @@
 ---
 # SSO plugin config — written by init-sso-plugin before Jellyfin starts.
 # OidSecret comes from jellyfin-sso-secret (SOPS-encrypted).
+# Shape must match the plugin's SerializableDictionary (v4.0.0.4): each <item> holds
+# <key><string>NAME</string></key> and <value><PluginConfiguration>...</PluginConfiguration></value>.
+# Any mismatch makes the deserializer throw and Jellyfin resets the file to <OidConfigs />.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -13,7 +16,9 @@ data:
       <SamlConfigs />
       <OidConfigs>
         <item>
-          <key>authentik</key>
+          <key>
+            <string>authentik</string>
+          </key>
           <value>
             <PluginConfiguration>
             <OidEndpoint>https://auth-homelab.example.com/application/o/jellyfin-oidc/</OidEndpoint>
