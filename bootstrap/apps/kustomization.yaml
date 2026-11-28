@@ -11,6 +11,8 @@ resources:
   - infra-cert-manager.yaml
   - infra-cloudflared.yaml
   - platform-authentik.yaml
+  - platform-monitoring.yaml
+  - app-backups.yaml
   - app-home-assistant.yaml
   - app-mosquitto.yaml
   - app-zigbee2mqtt.yaml

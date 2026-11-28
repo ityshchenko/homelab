@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Namespace-local resources referenced by the monitoring Application's path
+# source (the Helm chart deploys Prometheus/Grafana/etc.).
+resources:
+  - forward-auth-middleware.yaml
+
+# grafana-admin credentials, SOPS-encrypted; KSOPS decrypts at build time.
+generators:
+  - secret-generator.yaml

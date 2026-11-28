@@ -1,0 +1,85 @@
+# Monitoring — kube-prometheus-stack (Prometheus + Grafana + Alertmanager +
+# node-exporter + kube-state-metrics) via Helm, as an Argo CD Application.
+# Grafana is exposed behind authentik forward-auth. sync-wave 1 (after authentik).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 93.11.1
+      helm:
+        releaseName: kube-prometheus-stack
+        valuesObject:
+          # Single-node homelab: trim retention + resource footprint.
+          prometheus:
+            prometheusSpec:
+              retention: 15d
+              retentionSize: 8GB
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 512Mi
+                limits:
+                  memory: 2Gi
+              storageSpec:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 10Gi
+          alertmanager:
+            alertmanagerSpec:
+              storage:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 2Gi
+          grafana:
+            # Admin password from the SOPS secret (path source below).
+            admin:
+              existingSecret: grafana-admin
+              userKey: admin-user
+              passwordKey: admin-password
+            persistence:
+              enabled: true
+              size: 2Gi
+            ingress:
+              enabled: true
+              ingressClassName: traefik
+              annotations:
+                cert-manager.io/cluster-issuer: letsencrypt-prod
+                # Gate Grafana behind authentik SSO at the edge. Middleware lives
+                # in the monitoring namespace (see platform/monitoring) to avoid a
+                # cross-namespace reference.
+                traefik.ingress.kubernetes.io/router.middlewares: monitoring-authentik-forward-auth@kubernetescrd
+              hosts:
+                - grafana-homelab.example.com
+              tls:
+                - hosts:
+                    - grafana-homelab.example.com
+                  secretName: grafana-homelab-tls
+    - repoURL: https://github.com/ityshchenko/homelab
+      targetRevision: main
+      path: platform/monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
