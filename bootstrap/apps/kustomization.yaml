@@ -10,6 +10,7 @@ resources:
   - infra-macvlan.yaml
   - infra-cert-manager.yaml
   - infra-cloudflared.yaml
+  - platform-authentik.yaml
   - app-home-assistant.yaml
   - app-mosquitto.yaml
   - app-zigbee2mqtt.yaml

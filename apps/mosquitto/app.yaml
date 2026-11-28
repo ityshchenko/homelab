@@ -7,7 +7,10 @@ metadata:
 data:
   mosquitto.conf: |
     listener 1883
-    allow_anonymous true
+    # Authenticated access only. Credentials come from the mosquitto-users secret
+    # (SOPS); an init-container hashes them into /mosquitto/auth/passwd at startup.
+    allow_anonymous false
+    password_file /mosquitto/auth/passwd
     persistence true
     persistence_location /mosquitto/data/
     log_dest stdout
@@ -53,6 +56,28 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /mosquitto/data
+        - name: init-passwd
+          image: eclipse-mosquitto:2
+          # Build the hashed password file from the plaintext creds in the
+          # mounted secret, so no password hash is committed to git.
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              : > /mosquitto/auth/passwd
+              while IFS='=' read -r user pass; do
+                [ -z "$user" ] && continue
+                mosquitto_passwd -b /mosquitto/auth/passwd "$user" "$pass"
+              done < /mosquitto/creds/users
+              chown 1883:1883 /mosquitto/auth/passwd
+              chmod 0600 /mosquitto/auth/passwd
+          volumeMounts:
+            - name: auth
+              mountPath: /mosquitto/auth
+            - name: creds
+              mountPath: /mosquitto/creds
+              readOnly: true
       containers:
         - name: mosquitto
           image: eclipse-mosquitto:2
@@ -77,6 +102,8 @@ spec:
               mountPath: /mosquitto/config
             - name: data
               mountPath: /mosquitto/data
+            - name: auth
+              mountPath: /mosquitto/auth
       volumes:
         - name: config
           configMap:
@@ -85,6 +112,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: mosquitto-data
+        - name: auth
+          emptyDir: {}
+        - name: creds
+          secret:
+            secretName: mosquitto-users
 ---
 apiVersion: v1
 kind: Service

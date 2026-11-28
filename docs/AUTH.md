@@ -1,0 +1,79 @@
+# Authentication — Authentik SSO (web apps)
+
+[Authentik](https://goauthentik.io) is the identity provider for the public web
+apps. It runs in the `authentik` namespace (Helm chart via Argo CD — see
+`bootstrap/apps/platform-authentik.yaml`) and protects ingresses through a
+Traefik **forward-auth** middleware.
+
+Scope: **web apps only.** UniFi WiFi/VPN auth is intentionally separate —
+RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
+
+## What's declarative vs. manual
+
+**Declarative (in git, applied by Argo):**
+- Authentik server + worker + bundled PostgreSQL (no Redis — removed upstream in
+  2025.10).
+- `authentik-secrets` (SOPS): `secret_key`, `postgresql_password`.
+- Ingress `auth-homelab.example.com` with a cert-manager TLS cert.
+- Traefik `Middleware` `authentik-forward-auth` in `home-apps`, and the
+  `router.middlewares` annotation on the jellyfin / qbittorrent / zigbee2mqtt
+  ingresses.
+
+**Manual (one-time, in the Authentik UI — stateful by design):**
+The provider/outpost/passkey objects live in Authentik's database. Do these once
+after the first deploy. (They can later be exported as a blueprint and committed,
+but that is optional.)
+
+## First-time setup
+
+1. **Initial admin.** Browse to `https://auth-homelab.example.com/if/flow/initial-setup/`
+   and set the `akadmin` password. (Temporary bootstrap password can be set via
+   `AUTHENTIK_BOOTSTRAP_PASSWORD` on the secret if preferred.)
+
+2. **Create a Proxy Provider (forward-auth, domain level):**
+   - Applications → Providers → Create → **Proxy Provider**.
+   - Mode: **Forward auth (single application)** per app, or **domain level** for
+     `*-homelab.example.com` (one cookie domain for all). Domain level is less
+     setup; use `example.com` as the cookie/domain.
+   - External host: the app's URL (e.g. `https://jellyfin-homelab.example.com`).
+
+3. **Create an Application** per protected service and bind it to the provider.
+   Assign user/group policies here (who may access each app).
+
+4. **Attach the provider to the embedded outpost.**
+   - Applications → Outposts → `authentik Embedded Outpost` → add the
+     provider(s). The embedded outpost serves
+     `/outpost.goauthentik.io/auth/traefik` on the `authentik-server` service,
+     which the Traefik middleware already targets.
+
+5. **Verify the middleware wiring.** The middleware
+   `home-apps-authentik-forward-auth@kubernetescrd` is already annotated on the
+   three ingresses. Hitting one unauthenticated should redirect to Authentik.
+
+## Passkeys (WebAuthn)
+
+1. In Authentik: Flows & Stages → Stages → create/confirm a **WebAuthn**
+   authenticator stage, and add it to the default authentication/enrollment flow.
+2. As a user: Settings → **MFA Devices / Register device** → register a passkey
+   (platform authenticator, security key, or phone). 
+3. To make passkeys primary/passwordless, configure the authentication flow to
+   offer WebAuthn as a first-factor (Authentik supports passwordless WebAuthn
+   login). Keep a recovery path (e.g. email recovery flow or a backup TOTP).
+
+## Notes per app
+
+| App            | Native login? | Forward-auth | Notes                                              |
+| -------------- | ------------- | ------------ | -------------------------------------------------- |
+| Jellyfin       | yes           | yes          | Edge SSO + Jellyfin's own users. Native clients that can't do the SSO redirect should use the LAN address, not the public host. |
+| qBittorrent    | yes           | yes          | Replaces the old Traefik basicAuth middleware (`qbittorrent-auth`). |
+| Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it.  |
+| Home Assistant | yes           | **no**       | HA dislikes being proxied for auth (breaks mobile app / API tokens). Left on HA's own login. To add SSO later, use HA's OIDC/OAuth integration against Authentik rather than forward-auth. |
+
+## Cleanup after rollout
+
+Once forward-auth is confirmed working on qBittorrent, remove the now-unused
+basicAuth secret/middleware:
+- `qbittorrent-basic-auth` secret (home-apps)
+- `qbittorrent-auth` Middleware (home-apps)
+
+These were created out-of-band (not in git); delete with `kubectl delete`.

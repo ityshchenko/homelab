@@ -46,6 +46,8 @@ spec:
               mqtt:
                 base_topic: zigbee2mqtt
                 server: mqtt://mosquitto:1883
+                user: zigbee2mqtt
+                password: ${MQTT_PASSWORD}
               serial:
                 port: tcp://192.168.3.9:6638
                 adapter: ember
@@ -59,6 +61,11 @@ spec:
               else
                 # SLZB-06MU runs EmberZNet 8+ firmware; ensure ember adapter is configured
                 sed -i 's/adapter: ezsp/adapter: ember/g' "$CONFIG_FILE" || true
+                # Ensure MQTT auth is present (mosquitto now requires it). Add the
+                # user/password lines under the server: line if they're missing.
+                if ! grep -q "user: zigbee2mqtt" "$CONFIG_FILE"; then
+                  sed -i '/server: mqtt:\/\/mosquitto:1883/a\    user: zigbee2mqtt\n    password: ${MQTT_PASSWORD}' "$CONFIG_FILE" || true
+                fi
               fi
           volumeMounts:
             - name: data
@@ -69,6 +76,12 @@ spec:
           env:
             - name: TZ
               value: "Etc/UTC"
+            # z2m substitutes ${MQTT_PASSWORD} in configuration.yaml at runtime.
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mosquitto-users
+                  key: zigbee2mqtt-password
           ports:
             - name: http
               containerPort: 8080
@@ -112,6 +125,9 @@ metadata:
   namespace: home-apps
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    # SSO via authentik forward-auth (platform/authentik). Zigbee2MQTT's own UI
+    # has no auth, so this is the only gate on the public hostname.
+    traefik.ingress.kubernetes.io/router.middlewares: home-apps-authentik-forward-auth@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:

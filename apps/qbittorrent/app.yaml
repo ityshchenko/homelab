@@ -140,6 +140,9 @@ metadata:
   namespace: home-apps
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    # SSO via authentik forward-auth (platform/authentik), replacing the old
+    # Traefik basicAuth middleware. qBittorrent keeps its own WebUI login too.
+    traefik.ingress.kubernetes.io/router.middlewares: home-apps-authentik-forward-auth@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
