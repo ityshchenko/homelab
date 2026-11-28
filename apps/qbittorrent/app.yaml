@@ -32,6 +32,10 @@ spec:
       annotations:
         k8s.v1.cni.cncf.io/networks: macvlan-eno2-routed
     spec:
+      # Pin to the NUC: uses the eno2 macvlan NAD + /mnt/storage hostPath, neither
+      # present on the arm64 rpi. No-op while single-node.
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
       initContainers:
         - name: init-routes
           image: busybox:latest

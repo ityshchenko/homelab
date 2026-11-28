@@ -61,7 +61,7 @@ works standalone) wrapped by an Argo CD `Application`.
 - **Work with secrets:** [docs/SECRETS.md](docs/SECRETS.md)
 - **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
 - **Authentication / SSO:** [docs/AUTH.md](docs/AUTH.md)
-- **Add the Raspberry Pi worker:** [docs/RPI-NODE.md](docs/RPI-NODE.md)
+- **Add the Raspberry Pi worker:** [docs/RPI-NODE.md](docs/RPI-NODE.md) — planned; not joined yet
 - **Smart-home stack:** [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)
 
 ## Conventions
