@@ -1,7 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Namespace-local resources for authentik, referenced by application.yaml's
+# Namespace-local resources for authentik, referenced by bootstrap/apps/platform-authentik.yaml's
 # second (path) source. The Helm chart (first source) deploys authentik itself.
 resources:
   - forward-auth-middleware.yaml

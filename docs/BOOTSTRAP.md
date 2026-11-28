@@ -13,12 +13,13 @@ each step only depends on earlier ones. Commands run from a workstation with
 1. Ubuntu Server (24.04+). Static lease for `eno1` → `192.168.88.7`.
 2. Prepare storage mounts: NVMe at `/`, SATA at `/mnt/storage` (fstab), and
    create `/mnt/storage/downloads`.
-3. Install k3s (control-plane). Traefik ships with k3s; we keep it and feed it
-   values from `infrastructure/traefik/traefik-values.yaml`:
+3. Install k3s (control-plane). Traefik is installed separately with Helm (§2), so
+   skip the k3s-bundled one:
    ```bash
    curl -sfL https://get.k3s.io | sh -s - server \
      --write-kubeconfig-mode 0644 \
-     --tls-san 192.168.88.7
+     --tls-san 192.168.88.7 \
+     --disable traefik
    ```
 4. Copy `/etc/rancher/k3s/k3s.yaml` to your workstation as a kubeconfig context
    (rewrite `server:` to `https://192.168.88.7:6443`). This repo uses the
@@ -37,13 +38,27 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
      --from-file=keys.txt=$HOME/.config/sops/age/keys.txt
    ```
 
-## 2. CNI + networking
+## 2. Ingress + CNI + networking
 
-1. **Multus** (multi-NIC):
+> Traefik and the cert-manager controller (§3) are **Helm releases installed by
+> hand, outside Argo CD**. Multus, macvlan, the cert-manager issuer and cloudflared
+> are Argo Applications (`bootstrap/apps/infra-*.yaml`), so the `kubectl apply -k`
+> commands below are only needed to bring things up *before* Argo exists; once §5
+> is done Argo reconciles them.
+
+1. **Traefik** (ingress, namespace `traefik`; the live release is chart 42.1.3):
+   ```bash
+   helm repo add traefik https://traefik.github.io/charts
+   helm install traefik traefik/traefik -n traefik --create-namespace \
+     --version 42.1.3 -f infrastructure/traefik/traefik-values.yaml
+   ```
+   To change its config, edit the values file and run `helm upgrade` with the same
+   arguments.
+2. **Multus** (multi-NIC):
    ```bash
    kubectl apply -k infrastructure/multus
    ```
-2. **Macvlan NADs** for `eno1`/`eno2`:
+3. **Macvlan NADs** for `eno1`/`eno2`:
    ```bash
    kubectl apply -k infrastructure/macvlan
    ```
@@ -56,6 +71,7 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
    helm repo add jetstack https://charts.jetstack.io
    helm install cert-manager jetstack/cert-manager \
      -n cert-manager --create-namespace \
+     --version v1.21.3 \
      --set crds.enabled=true
    ```
 2. The Cloudflare DNS-01 token secret is committed encrypted as
@@ -68,8 +84,8 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
 
 1. Tunnel is created in the Cloudflare Zero Trust dashboard; the token is stored
    encrypted as `infrastructure/cloudflared/secret.enc.yaml` ⏳.
-2. Public hostnames (`*-homelab.example.com`) map to `traefik.traefik:80` /
-   `kube-system` Traefik service. Managed in the dashboard (or Terraform — see
+2. Public hostnames (`*-homelab.example.com`) map to the Traefik service
+   in the `traefik` namespace (`traefik.traefik:80`). Managed in the dashboard (or Terraform — see
    the reference repo noted in the plan).
 3. Deploy:
    ```bash
@@ -119,6 +135,9 @@ then turn them on.
 From here on, **do not `kubectl apply` app manifests by hand** — commit to `main`
 and let Argo reconcile. A GitHub Actions workflow (`.github/workflows/validate.yaml`)
 builds every leaf and blocks plaintext secrets on each push.
+
+For how syncing works day to day (sync policy, waves, adding or removing an app,
+troubleshooting), see [ARGOCD.md](ARGOCD.md).
 
 ## 6. Platform + apps ⏳
 
