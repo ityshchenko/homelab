@@ -5,7 +5,12 @@ kind: Kustomization
 # second (path) source. The Helm chart (first source) deploys authentik itself.
 resources:
   - forward-auth-middleware.yaml
+  - blueprint-forward-auth.yaml
+  - blueprint-ldap.yaml
+  - ldap-outpost.yaml
 
 # secret_key + DB password, SOPS-encrypted; KSOPS decrypts at build time.
+# ldap-outpost-token: API token for the LDAP outpost pod.
 generators:
   - secret-generator.yaml
+  - ldap-outpost-secret-generator.yaml

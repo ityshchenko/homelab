@@ -12,3 +12,9 @@ gateway:
     web:
       namespacePolicy:
         from: All
+
+# Trust X-Forwarded-* headers from cloudflared tunnel (pod CIDR 10.42.0.0/16)
+# so Authentik and other apps see X-Forwarded-Proto: https from Cloudflare.
+additionalArguments:
+  - "--entryPoints.web.forwardedHeaders.trustedIPs=127.0.0.1/32,10.42.0.0/16"
+  - "--entryPoints.websecure.forwardedHeaders.trustedIPs=127.0.0.1/32,10.42.0.0/16"

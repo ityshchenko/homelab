@@ -138,9 +138,8 @@ metadata:
   namespace: home-apps
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    # SSO via authentik forward-auth (platform/authentik). Jellyfin keeps its own
-    # login too; this gates the public hostname at the Traefik edge first.
-    traefik.ingress.kubernetes.io/router.middlewares: home-apps-authentik-forward-auth@kubernetescrd
+    # No forward-auth: Jellyfin's own login form handles auth. TV and API clients
+    # authenticate via Jellyfin's native username/password (backed by Authentik LDAP).
 spec:
   ingressClassName: traefik
   tls:
