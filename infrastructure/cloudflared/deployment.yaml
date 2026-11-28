@@ -1,28 +1,9 @@
-# Cloudflare Tunnel (cloudflared) — Remotely Managed via Cloudflare Zero Trust
+# Cloudflare Tunnel (cloudflared) — dashboard-managed Zero Trust tunnel.
 #
-# Using a dashboard-managed tunnel maximizes operational efficiency by offloading
-# ingress routing and credential lifecycle management directly to Cloudflare.
-#
-# ──────────────────────────────────────────────────────────────────────────────
-# SETUP STEPS (Zero Trust Dashboard):
-#
-# 1. In Cloudflare Zero Trust Dashboard -> Networks -> Tunnels:
-#      - Click "Add a Tunnel", choose "Cloudflare", and name it (e.g. "homelab").
-#      - Copy your Tunnel Token (the long string after `--token`).
-#
-# 2. Add your Public Hostnames in the Tunnel UI:
-#      - Path: Public Hostnames tab
-#      - Domains: qbittorrent-homelab.example.com, test-homelab.example.com, test.example.com
-#      - Service: HTTP -> traefik.traefik:80
-#
-# 3. Create the Secret in your cluster:
-#      kubectl create namespace cloudflared --dry-run=client -o yaml | kubectl apply -f -
-#      kubectl -n cloudflared create secret generic tunnel-token \
-#        --from-literal=token="<YOUR_TUNNEL_TOKEN>"
-#
-# 4. Deploy cloudflared:
-#      kubectl apply -f cloudflared.yaml
-# ──────────────────────────────────────────────────────────────────────────────
+# Ingress routing (public hostnames -> services) is configured in the Cloudflare
+# Zero Trust dashboard; public hostnames map to the Traefik service. The tunnel
+# token is committed encrypted as secret.enc.yaml (SOPS) and applied by Argo CD.
+# To (re)create the tunnel or token, see docs/BOOTSTRAP.md step 4.
 apiVersion: v1
 kind: Namespace
 metadata:
