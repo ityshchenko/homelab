@@ -1,0 +1,71 @@
+---
+# Automated Offsite Backup to OneDrive via Rclone CronJob
+#
+# SETUP INSTRUCTIONS:
+# 1. Run rclone locally to authorize OneDrive:
+#      rclone config
+#    Choose 'onedrive', follow the browser prompt, and copy the resulting config.
+#
+# 2. Create the Kubernetes Secret containing rclone.conf:
+#      kubectl -n home-apps create secret generic rclone-onedrive-config \
+#        --from-file=rclone.conf=/path/to/your/rclone.conf
+#
+# 3. Apply this manifest:
+#      kubectl apply -f backup-onedrive.yaml
+#
+# Note: You can also use Home Assistant's native OneDrive integration
+# (Settings -> Devices & Services -> Add Integration -> OneDrive) for UI-driven backups.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: homeassistant-onedrive-backup
+  namespace: home-apps
+spec:
+  schedule: "0 3 * * *" # Daily at 03:00 UTC
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: homeassistant-backup
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: rclone
+              image: rclone/rclone:latest
+              command:
+                - sh
+                - -c
+                - |
+                  set -e
+                  echo "Starting Home Assistant backup sync to OneDrive..."
+                  if [ -d "/config/backups" ]; then
+                    echo "Syncing /config/backups to onedrive:HomeAssistant/Backups..."
+                    rclone sync /config/backups onedrive:HomeAssistant/Backups --verbose
+                  else
+                    echo "Syncing /config to onedrive:HomeAssistant/Config..."
+                    rclone sync /config onedrive:HomeAssistant/Config \
+                      --exclude ".storage/**" \
+                      --exclude "home-assistant_v2.db*" \
+                      --exclude "*.log*" \
+                      --verbose
+                  fi
+                  echo "Backup sync completed successfully."
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: rclone-config
+                  mountPath: /root/.config/rclone
+                  readOnly: true
+          volumes:
+            - name: config
+              persistentVolumeClaim:
+                claimName: homeassistant-config
+            - name: rclone-config
+              secret:
+                secretName: rclone-onedrive-config
+                optional: true

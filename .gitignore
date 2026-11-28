@@ -1,0 +1,27 @@
+# Secrets — never commit plaintext. Encrypted *.enc.yaml (SOPS) ARE committed.
+.env
+*.env
+!*.env.example
+*.key
+*.pem
+age.agekey
+age.key
+*.agekey
+secret.yaml
+secrets.yaml
+!secret.yaml.example
+!*.enc.yaml
+kubeconfig
+*.kubeconfig
+.kube/
+
+# SOPS age private key location (keep off-repo)
+.sops/age.txt
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Baseline inventory (local snapshot, may contain cluster detail)
+docs/_inventory/

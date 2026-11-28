@@ -1,0 +1,163 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homeassistant-config
+  namespace: home-apps
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 15Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homeassistant
+  namespace: home-apps
+  labels:
+    app: homeassistant
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: homeassistant
+  template:
+    metadata:
+      labels:
+        app: homeassistant
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      initContainers:
+        - name: init-config
+          image: ghcr.io/home-assistant/home-assistant:stable
+          command:
+            - python3
+            - -c
+            - |
+              import json, pathlib
+
+              config_file = pathlib.Path("/config/configuration.yaml")
+              storage_dir = pathlib.Path("/config/.storage")
+              http_store = storage_dir / "http"
+
+              proxy_block = """
+              # Reverse proxy configuration for Traefik / Cloudflare
+              http:
+                use_x_forwarded_for: true
+                trusted_proxies:
+                  - 10.42.0.0/16
+                  - 10.43.0.0/16
+                  - 192.168.88.0/24
+                  - 192.168.2.0/24
+                  - 127.0.0.1
+                  - ::1
+              """
+
+              # 1. Ensure configuration.yaml exists with reverse proxy settings
+              if not config_file.exists():
+                  print("Initializing configuration.yaml...")
+                  config_file.write_text("# Loads default set of integrations. Do not remove.\ndefault_config:\n" + proxy_block)
+              else:
+                  content = config_file.read_text()
+                  if "trusted_proxies" not in content:
+                      print("Appending reverse proxy settings to configuration.yaml...")
+                      with open(config_file, "a") as f:
+                          f.write(proxy_block)
+
+              # 2. Home Assistant stores HTTP configuration in .storage/http.
+              # If migrated from YAML, HA puts it in 'pending' trial and auto-reverts to 'stable' after 5 min.
+              # Ensure 'stable' permanently retains use_x_forwarded_for and trusted_proxies.
+              storage_dir.mkdir(parents=True, exist_ok=True)
+              proxies = [
+                  "10.42.0.0/16",
+                  "10.43.0.0/16",
+                  "192.168.88.0/24",
+                  "192.168.2.0/24",
+                  "127.0.0.1/32",
+                  "::1/128"
+              ]
+              if http_store.exists():
+                  try:
+                      data = json.loads(http_store.read_text())
+                      stable = data.setdefault("data", {}).setdefault("stable", {})
+                      stable["use_x_forwarded_for"] = True
+                      stable["trusted_proxies"] = proxies
+                      data["data"]["pending"] = None
+                      http_store.write_text(json.dumps(data, indent=2))
+                      print("Updated /config/.storage/http stable proxy configuration")
+                  except Exception as err:
+                      print(f"Error updating /config/.storage/http: {err}")
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      containers:
+        - name: homeassistant
+          image: ghcr.io/home-assistant/home-assistant:stable
+          env:
+            - name: TZ
+              value: "Etc/UTC"
+          ports:
+            - name: http
+              containerPort: 8123
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 2000m
+              memory: 2048Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: homeassistant-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homeassistant
+  namespace: home-apps
+  labels:
+    app: homeassistant
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+      protocol: TCP
+  selector:
+    app: homeassistant
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: homeassistant-ingress
+  namespace: home-apps
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - homeassistant-homelab.example.com
+      secretName: homeassistant-homelab-tls
+  rules:
+    - host: homeassistant-homelab.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: homeassistant
+                port:
+                  number: 8123
