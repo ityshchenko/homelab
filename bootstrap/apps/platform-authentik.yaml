@@ -60,6 +60,12 @@ spec:
                   secretKeyRef:
                     name: grafana-oidc-secret
                     key: clientSecret
+              # API token for the smb-sync service account; read by blueprint-smb.yaml.
+              - name: SMB_SYNC_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: smb-sync-token
+                    key: token
             volumes:
               - name: authentik-secrets
                 secret:
@@ -82,6 +88,9 @@ spec:
               - name: authentik-blueprints-grafana
                 configMap:
                   name: authentik-blueprint-grafana
+              - name: authentik-blueprints-smb
+                configMap:
+                  name: authentik-blueprint-smb
             volumeMounts:
               - name: authentik-secrets
                 mountPath: /secrets
@@ -103,6 +112,9 @@ spec:
                 readOnly: true
               - name: authentik-blueprints-grafana
                 mountPath: /blueprints/custom/grafana
+                readOnly: true
+              - name: authentik-blueprints-smb
+                mountPath: /blueprints/custom/smb
                 readOnly: true
           server:
             replicas: 1
