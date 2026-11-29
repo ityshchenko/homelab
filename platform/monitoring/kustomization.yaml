@@ -6,9 +6,24 @@ kind: Kustomization
 # OIDC login against Authentik, so there is no Traefik forward-auth middleware here.
 resources:
   - grafana-pvc.yaml
+  # Temperature alert rules (NUC CPU/chipset/NVMe/SATA, RPi5 CPU/NVMe).
+  - prometheusrule-temperatures.yaml
 
 # grafana-admin credentials (break-glass local login) and grafana-oidc-secret
 # (Authentik OIDC client), SOPS-encrypted; KSOPS decrypts at build time.
 generators:
   - secret-generator.yaml
   - grafana-oidc-secret-generator.yaml
+
+# Grafana dashboard ConfigMaps. The chart's sidecar loads anything labelled
+# grafana_dashboard=1 (searchNamespace ALL). The stock "Nodes Overview" is
+# chart-generated and cannot be edited from git, so this is a copy with a
+# Temperatures row added (uid nodes-overview-temps).
+configMapGenerator:
+  - name: grafana-dashboard-nodes-overview-temps
+    files:
+      - dashboards/nodes-overview-temps.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
