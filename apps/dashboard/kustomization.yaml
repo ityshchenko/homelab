@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Must match the namespace of the Deployment, or kustomize won't rewrite the
+# hashed ConfigMap name in the volume reference.
+namespace: home-apps
+
+resources:
+  - app.yaml
+
+# Content-hashed name: editing index.html rolls the pod automatically.
+configMapGenerator:
+  - name: dashboard-html
+    files:
+      - index.html
