@@ -143,10 +143,16 @@ rotate the secret, update both files.
 2. In a browser, sign in to Jellyfin with Authentik, open the user menu →
    *Quick Connect*, and enter the code.
 
-**Local password login is blocked at the edge.** The public ingress returns 403 for
-`POST /Users/AuthenticateByName` (`jellyfin-block-password-login` Ingress +
-`jellyfin-block-local-login` Middleware in `apps/jellyfin/app.yaml`). SSO and Quick
-Connect use other endpoints and are unaffected.
+**Local password login is blocked at the edge.** The Traefik IngressRoutes
+`jellyfin-block-password-login` (HTTP) and `jellyfin-block-password-login-tls` (HTTPS)
+return 403 for password-login requests: `/Users/AuthenticateByName`, its case and
+trailing-slash variants, and the per-user `/Users/{id}/Authenticate`. They use the
+`jellyfin-block-local-login` Middleware in `apps/jellyfin/app.yaml`. SSO and Quick
+Connect use other endpoints and are unaffected. Verify after any change with
+`POST` probes to those paths: each should return 403.
+
+**Known gap:** the macvlan LAN address (`macvlan-eno2-routed`) bypasses Traefik, so
+password login is not blocked there. See the open decision in the commit history.
 
 **Break-glass:** Port-forward the Service to bypass the ingress, then sign in with the
 local admin account from the setup wizard (password in KeePassXC):
