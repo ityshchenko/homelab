@@ -1,13 +1,32 @@
-# Logging: UniFi → Alloy → Loki → Grafana
+# Logging: UniFi and pod logs → Alloy → Loki → Grafana
 
-UniFi (UDM, 192.168.88.1) sends its logs over remote syslog to Alloy on nuc-01.
-Alloy pushes them into Loki, and Grafana reads them through the Loki datasource.
+Two sources feed Alloy, which pushes into Loki. Grafana reads Loki through its datasource:
+- **UniFi** (UDM, 192.168.88.1) sends remote syslog to Alloy on nuc-01.
+- **Pod logs**: Alloy reads every container's logs through the Kubernetes API, on both nodes.
 
 | Piece | Where | Argo app |
 |---|---|---|
 | Loki (single binary, 14d retention, 10Gi PVC on nuc-01) | `bootstrap/apps/platform-loki.yaml` | `loki` (wave 1) |
-| Alloy syslog receiver (UDP+TCP 5514, hostNetwork on nuc-01) | `bootstrap/apps/platform-alloy.yaml` | `alloy` (wave 2) |
+| Alloy: syslog receiver (UDP+TCP 5514, hostNetwork on nuc-01) and pod log collector | `bootstrap/apps/platform-alloy.yaml` | `alloy` (wave 2) |
 | Grafana datasource `Loki` | `grafana.additionalDataSources` in `bootstrap/apps/platform-monitoring.yaml` | `monitoring` |
+
+Grafana: https://grafana-homelab.example.com (Explore → Loki).
+
+## Pod logs
+
+Labels on every pod line: `namespace`, `pod`, `container`, `app` (from the `app` label, when set), `node`.
+
+Starter queries (Grafana → Explore → Loki):
+
+```logql
+{namespace="home-apps", app="samba"}                                  # everything from samba
+{namespace="home-apps", container="authentik-sync"} |= "accounts"    # SMB account sync results
+{namespace="home-apps", app="jellyfin"} |= "Playback"                # playback start/stop
+{namespace="home-apps", pod=~"samba-.*"} |~ "(?i)error|fail"         # errors across a pod
+{node="rpi5"}                                                        # all logs from the worker
+```
+
+Alloy only ships lines from pods it has discovered. Lines a pod wrote before Alloy started tailing it may be missing. Loki keeps everything for 14 days.
 
 Syslog receiver: `192.168.88.7:5514` (UDP or TCP).
 
