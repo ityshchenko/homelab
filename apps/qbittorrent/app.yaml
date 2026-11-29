@@ -11,6 +11,28 @@ spec:
     requests:
       storage: 5Gi
 ---
+# P2P network pinning, applied to qBittorrent.conf by init-network on every start
+# (git is the source of truth; edits in the WebUI are overwritten on restart).
+# libtorrent binds listen and outgoing sockets to eno2/192.168.2.65. The host rule
+# `from 192.168.2.65 lookup 200` then routes P2P via the VLAN 2 gateway, and UniFi
+# chooses the WAN. If eno2 is down, P2P stops instead of falling back to eno1.
+# UniFi forwards TCP+UDP 6881 -> 192.168.2.65. See docs/NETWORKING.md.
+# Key format: <section>.<key>. "__" stands for the backslash in qBittorrent keys,
+# because ConfigMap keys can't contain one.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qbittorrent-network
+  namespace: home-apps
+data:
+  BitTorrent.Session__Port: "6881"
+  BitTorrent.Session__Interface: eno2
+  BitTorrent.Session__InterfaceName: eno2
+  BitTorrent.Session__InterfaceAddress: 192.168.2.65
+  Network.PortForwardingEnabled: "false"
+  WebUI.Address: "*"
+  WebUI.Port: "8080"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,33 +51,50 @@ spec:
     metadata:
       labels:
         app: qbittorrent
-      annotations:
-        k8s.v1.cni.cncf.io/networks: macvlan-eno2-routed
     spec:
-      # Pin to the NUC: uses the eno2 macvlan NAD + /mnt/storage hostPath, neither
-      # present on the arm64 rpi. No-op while single-node.
+      # Pin to the NUC: needs eno2 (host network) and the /mnt/storage hostPath.
       nodeSelector:
         kubernetes.io/hostname: nuc-01
+      # Host network so libtorrent can bind to eno2 directly (no Multus/macvlan).
+      # WebUI 8080 listens on every host IP; Traefik reaches it via the Service.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       initContainers:
-        - name: init-routes
-          image: busybox:latest
+        - name: init-network
+          image: python:3.13-alpine
           command:
-            - sh
+            - python3
             - -c
             - |
-              set -e
-              ETH0_GW=$(ip route show 10.42.0.0/16 | awk '{print $3}')
-              if [ -z "$ETH0_GW" ]; then
-                ETH0_GW=$(ip route show dev eth0 | awk '/default via/ {print $3}')
-              fi
-              if [ -n "$ETH0_GW" ]; then
-                echo "Adding cluster service route via Flannel gateway $ETH0_GW"
-                ip route add 10.43.0.0/16 via "$ETH0_GW" dev eth0 || true
-              fi
-          securityContext:
-            capabilities:
-              add:
-                - NET_ADMIN
+              import configparser, os, pathlib
+              conf = pathlib.Path("/config/qBittorrent/qBittorrent.conf")
+              conf.parent.mkdir(parents=True, exist_ok=True)
+              cp = configparser.RawConfigParser(
+                  interpolation=None, delimiters=("=",), comment_prefixes=(), strict=False
+              )
+              cp.optionxform = str  # keep key case (qBittorrent is case-sensitive)
+              if conf.exists():
+                  cp.read(conf, encoding="utf-8")
+              for item in sorted(pathlib.Path("/network").iterdir()):
+                  if item.name.startswith(".."):
+                      continue
+                  section, key = item.name.split(".", 1)
+                  key = key.replace("__", "\\")
+                  value = item.read_text().strip()
+                  if not cp.has_section(section):
+                      cp.add_section(section)
+                  if cp.get(section, key, fallback=None) != value:
+                      print(f"[{section}] {key}={value}")
+                  cp.set(section, key, value)
+              with conf.open("w", encoding="utf-8") as f:
+                  cp.write(f, space_around_delimiters=False)
+              os.chown(conf, 1000, 100)
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: network
+              mountPath: /network
+              readOnly: true
       containers:
         - name: qbittorrent
           image: lscr.io/linuxserver/qbittorrent:latest
@@ -94,6 +133,9 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: qbittorrent-config
+        - name: network
+          configMap:
+            name: qbittorrent-network
         - name: downloads
           hostPath:
             path: /mnt/storage/downloads/
@@ -113,27 +155,6 @@ spec:
       port: 8080
       targetPort: 8080
       protocol: TCP
-  selector:
-    app: qbittorrent
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: qbittorrent-p2p
-  namespace: home-apps
-  labels:
-    app: qbittorrent
-spec:
-  type: NodePort # or ClusterIP / LoadBalancer depending on your networking preference
-  ports:
-    - name: torrent-tcp
-      port: 6881
-      targetPort: 6881
-      protocol: TCP
-    - name: torrent-udp
-      port: 6881
-      targetPort: 6881
-      protocol: UDP
   selector:
     app: qbittorrent
 ---
