@@ -15,7 +15,7 @@ This setup provides a complete smart home stack running on Kubernetes in namespa
 |---|---|---|---|
 | **Home Assistant** | `homeassistant.home-apps:8123` | `https://homeassistant-homelab.gooddev.space`<br>`http://192.168.88.7:8123` | 8123 TCP |
 | **Zigbee2MQTT UI** | `zigbee2mqtt.home-apps:8080` | `https://z2m-homelab.gooddev.space` | 8080 TCP |
-| **Mosquitto MQTT** | `mosquitto.home-apps:1883` | `192.168.88.7:1883` | 1883 TCP |
+| **Mosquitto MQTT** | `mosquitto.home-apps:1883` | `192.168.88.42:1883` (runs on rpi5 since 2026-11-29) | 1883 TCP |
 
 > **Cloudflare Tunnel Reminder:**
 > In your Cloudflare Zero Trust Dashboard -> Networks -> Tunnels -> Public Hostnames, add:
@@ -56,7 +56,7 @@ re-applies the managed block. Keep the `tihon` HA password in KeePassXC.
 1. Open `http://192.168.88.7:8123` or `https://homeassistant-homelab.gooddev.space`.
 2. Follow the onboarding wizard to create your admin account.
 3. Once logged in, go to **Settings -> Devices & Services -> Add Integration -> MQTT**:
-   - **Broker:** `mosquitto` (or `10.43.75.52` / `192.168.88.7`)
+   - **Broker:** `mosquitto` (or the ClusterIP / `192.168.88.42`)
    - **Port:** `1883`
    - **Username / Password:** Leave empty (anonymous access allowed)
 4. Home Assistant will immediately discover the Zigbee2MQTT bridge and all paired devices!
