@@ -22,6 +22,26 @@ spec:
       helm:
         releaseName: kube-prometheus-stack
         valuesObject:
+          # k3s runs kube-controller-manager, kube-scheduler, kube-proxy and the
+          # datastore in-process (no pods, no etcd), so the chart's Services have
+          # no endpoints and the scrape targets never exist. That made the
+          # absent(up{job=...}) alerts fire permanently. Drop those targets and
+          # their default rules instead.
+          kubeControllerManager:
+            enabled: false
+          kubeScheduler:
+            enabled: false
+          kubeProxy:
+            enabled: false
+          kubeEtcd:
+            enabled: false
+          defaultRules:
+            rules:
+              etcd: false
+              kubeControllerManager: false
+              kubeProxy: false
+              kubeSchedulerAlerting: false
+              kubeSchedulerRecording: false
           # Single-node homelab: trim retention + resource footprint.
           prometheus:
             prometheusSpec:
