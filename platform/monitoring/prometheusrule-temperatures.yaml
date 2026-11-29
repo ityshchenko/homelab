@@ -1,0 +1,115 @@
+# Hardware temperature alerts for nuc-01 (amd64) and rpi5 (arm64).
+#
+# Sources (all via node-exporter hwmon/thermal collectors, plus smartctl-exporter
+# for the NUC SATA SSD):
+#   NUC  : CPU package  node_hwmon_temp_celsius{chip=~"platform_coretemp.*"}
+#          chipset      node_thermal_zone_temp{type="pch_skylake"}
+#          NVMe         node_hwmon_temp_celsius{chip=~"nvme.*"}
+#          SATA SSD     smartctl_device_temperature (non-NVMe, /dev/sda)
+#   RPi5 : CPU           node_thermal_zone_temp{type="cpu-thermal"}
+#          NVMe          node_hwmon_temp_celsius{chip=~"nvme.*"}
+#
+# Thresholds are homelab judgement calls, not vendor limits: the RPi5 throttles
+# around 85°C, and the NVMe/SATA parts are rated for roughly 70°C operating.
+# Alerts are evaluated by Prometheus and shown in Alertmanager/Grafana. The
+# Alertmanager receiver is still "null" (no notifications) until one is set up.
+#
+# Discovered by the chart's default ruleSelector ({} = all PrometheusRules).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-temperatures
+  namespace: monitoring
+spec:
+  groups:
+    - name: homelab-temperatures
+      rules:
+        # ---- nuc-01: CPU package (coretemp) -------------------------------
+        - alert: NucCpuTemperatureHigh
+          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"platform_coretemp.*"}) > 85
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NUC CPU temperature high"
+            description: "{{ $labels.instance }} CPU sensor is {{ $value | printf \"%.1f\" }}°C (>85°C for 10m)."
+        - alert: NucCpuTemperatureCritical
+          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"platform_coretemp.*"}) > 95
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "NUC CPU temperature critical"
+            description: "{{ $labels.instance }} CPU sensor is {{ $value | printf \"%.1f\" }}°C (>95°C for 2m). Check cooling and load now."
+
+        # ---- nuc-01: chipset (PCH) ----------------------------------------
+        - alert: NucChipsetTemperatureHigh
+          expr: max by (instance) (node_thermal_zone_temp{type="pch_skylake"}) > 90
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NUC chipset (PCH) temperature high"
+            description: "{{ $labels.instance }} PCH is {{ $value | printf \"%.1f\" }}°C (>90°C for 10m)."
+        - alert: NucChipsetTemperatureCritical
+          expr: max by (instance) (node_thermal_zone_temp{type="pch_skylake"}) > 100
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "NUC chipset (PCH) temperature critical"
+            description: "{{ $labels.instance }} PCH is {{ $value | printf \"%.1f\" }}°C (>100°C for 2m)."
+
+        # ---- nuc-01 + rpi5: NVMe (hottest sensor) -------------------------
+        - alert: NvmeTemperatureHigh
+          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"nvme.*"}) > 70
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NVMe SSD temperature high"
+            description: "{{ $labels.instance }} NVMe hottest sensor is {{ $value | printf \"%.1f\" }}°C (>70°C for 10m)."
+        - alert: NvmeTemperatureCritical
+          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"nvme.*"}) > 80
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "NVMe SSD temperature critical"
+            description: "{{ $labels.instance }} NVMe hottest sensor is {{ $value | printf \"%.1f\" }}°C (>80°C for 5m)."
+
+        # ---- nuc-01: SATA SSD (smartctl) ----------------------------------
+        - alert: SataSsdTemperatureHigh
+          expr: max by (instance, device) (smartctl_device_temperature{temperature_type="current", device!~".*nvme.*"}) > 55
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SATA SSD temperature high"
+            description: "{{ $labels.instance }} {{ $labels.device }} is {{ $value | printf \"%.0f\" }}°C (>55°C for 15m)."
+        - alert: SataSsdTemperatureCritical
+          expr: max by (instance, device) (smartctl_device_temperature{temperature_type="current", device!~".*nvme.*"}) > 65
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "SATA SSD temperature critical"
+            description: "{{ $labels.instance }} {{ $labels.device }} is {{ $value | printf \"%.0f\" }}°C (>65°C for 5m)."
+
+        # ---- rpi5: CPU (cpu-thermal) --------------------------------------
+        - alert: Rpi5CpuTemperatureHigh
+          expr: max by (instance) (node_thermal_zone_temp{type="cpu-thermal"}) > 75
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "RPi5 CPU temperature high"
+            description: "{{ $labels.instance }} CPU is {{ $value | printf \"%.1f\" }}°C (>75°C for 5m). Throttling starts around 85°C."
+        - alert: Rpi5CpuTemperatureCritical
+          expr: max by (instance) (node_thermal_zone_temp{type="cpu-thermal"}) > 82
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "RPi5 CPU temperature critical"
+            description: "{{ $labels.instance }} CPU is {{ $value | printf \"%.1f\" }}°C (>82°C for 2m). Check the fan and case airflow."

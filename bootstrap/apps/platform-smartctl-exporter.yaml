@@ -1,0 +1,41 @@
+# smartctl-exporter: SMART temperature (and health) for the NUC's SATA SSD.
+# node-exporter has no temperature for SATA drives (only NVMe via hwmon), so this
+# runs smartctl in a privileged pod with /dev mounted. Pinned to nuc-01, the only
+# node with a SATA disk. The ServiceMonitor is picked up by Prometheus (its
+# serviceMonitorSelector is {}, so every ServiceMonitor is selected).
+# Alerts/dashboard: platform/monitoring/prometheusrule-temperatures.yaml and
+# platform/monitoring/dashboards/nodes-overview-temps.json.
+# sync-wave 2 so the ServiceMonitor CRD (installed by kube-prometheus-stack, wave 1) exists.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: smartctl-exporter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus-smartctl-exporter
+    targetRevision: 0.19.3
+    helm:
+      releaseName: smartctl-exporter
+      valuesObject:
+        serviceMonitor:
+          enabled: true
+          interval: 60s
+        nodeSelector:
+          kubernetes.io/hostname: nuc-01
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
