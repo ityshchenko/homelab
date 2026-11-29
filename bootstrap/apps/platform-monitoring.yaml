@@ -44,6 +44,9 @@ spec:
             alertmanagerSpec:
               nodeSelector:
                 kubernetes.io/hostname: rpi5
+              # Full alertmanager.yaml (Telegram receiver) from the SOPS secret in
+              # platform/monitoring. Replaces the chart's default null-only config.
+              configSecret: alertmanager-telegram-config
               storage:
                 volumeClaimTemplate:
                   spec:
