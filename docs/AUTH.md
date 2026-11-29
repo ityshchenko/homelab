@@ -143,14 +143,21 @@ rotate the secret, update both files.
 2. In a browser, sign in to Jellyfin with Authentik, open the user menu →
    *Quick Connect*, and enter the code.
 
-**Break-glass:** The local admin account created in the Jellyfin setup wizard still
-works. Keep its password in KeePassXC. The Authentik `akadmin` account is also a
-fallback for the Authentik side.
+**Local password login is blocked at the edge.** The public ingress returns 403 for
+`POST /Users/AuthenticateByName` (`jellyfin-block-password-login` Ingress +
+`jellyfin-block-local-login` Middleware in `apps/jellyfin/app.yaml`). SSO and Quick
+Connect use other endpoints and are unaffected.
 
-**Known gap:** The plugin can't reject local password logins. Accounts that already
-have a Jellyfin password (including the local admin) still log in with it.
-`DefaultProvider` only controls the provider assigned after SSO login, and it is
-left at `Default` on purpose. Enforcing "Authentik only" is an open item.
+**Break-glass:** Port-forward the Service to bypass the ingress, then sign in with the
+local admin account from the setup wizard (password in KeePassXC):
+`kubectl port-forward svc/jellyfin 8096:8096 -n home-apps`, then open
+`http://localhost:8096`. The Authentik `akadmin` account is the fallback for the
+Authentik side.
+
+**Caveat:** Clients that reach Jellyfin directly on its macvlan LAN address
+(`macvlan-eno2-routed`) bypass Traefik, so password login still works there. The
+`DefaultProvider` setting only controls the provider assigned after SSO login and is
+left at `Default` on purpose.
 
 **Libraries:** The Jellyfin media folder is mounted at `/media` and `/downloads`
 (hostPath `/mnt/storage/downloads/`). Jellyfin stores libraries in its database,
