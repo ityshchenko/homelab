@@ -7,6 +7,14 @@ ingressRoute:
 providers:
   kubernetesGateway:
     enabled: true
+  kubernetesIngress:
+    # The Service is ClusterIP, so there is no LoadBalancer status to copy. Publish the
+    # NUC's eno2 address on every Ingress instead, otherwise Argo CD shows all Ingresses
+    # (and so their apps) as Progressing forever.
+    publishedService:
+      enabled: false
+    ingressEndpoint:
+      ip: 192.168.2.65
 gateway:
   listeners:
     web:
