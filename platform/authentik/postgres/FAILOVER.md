@@ -1,6 +1,8 @@
 # Authentik Postgres: rpi5 primary, NUC standby
 
-Staged, not applied. Async streaming replication: a failover can lose the last
+Cutover to rpi5 completed 2026-11-29. The legacy Bitnami primary's PVC
+(`data-authentik-postgresql-0`) was deleted afterwards, so the legacy primary can't be
+restored as a rollback. Async streaming replication: a failover can lose the last
 few seconds of writes (Authentik session/state, not user data).
 
 ## Layout
