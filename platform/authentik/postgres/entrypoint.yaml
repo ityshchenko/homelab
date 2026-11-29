@@ -29,12 +29,15 @@ data:
     if [ ! -s "$PGDATA/PG_VERSION" ]; then
       if [ "${DB_ROLE}" = "standby" ]; then
         log "empty data dir: pg_basebackup from ${PRIMARY_HOST}"
+        # Run as root: under `gosu postgres` the basebackup hung at 100% CPU in this image.
+        # Then hand the files to postgres.
         umask 077
         echo "${PRIMARY_HOST}:5432:*:authentik:${POSTGRES_PASSWORD}" > /tmp/pgpass
-        chown postgres /tmp/pgpass
-        gosu postgres env PGPASSFILE=/tmp/pgpass pg_basebackup \
-          -h "${PRIMARY_HOST}" -p 5432 -U authentik -D "$PGDATA" -X stream -R -P
+        PGPASSFILE=/tmp/pgpass pg_basebackup \
+          -h "${PRIMARY_HOST}" -p 5432 -U authentik -D "$PGDATA" -X stream -R
         rm -f /tmp/pgpass
+        chown -R postgres:postgres "$PGDATA"
+        chmod 0700 "$PGDATA"
       else
         log "empty data dir: first primary, will initdb"
         touch "$DATA_ROOT/ALLOW_PRIMARY"
