@@ -34,6 +34,7 @@ spec:
           labels:
             severity: warning
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "NUC CPU temperature high"
             description: "{{ $labels.instance }} CPU sensor is {{ $value | printf \"%.1f\" }}°C (>85°C for 10m)."
         - alert: NucCpuTemperatureCritical
@@ -42,6 +43,7 @@ spec:
           labels:
             severity: critical
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "NUC CPU temperature critical"
             description: "{{ $labels.instance }} CPU sensor is {{ $value | printf \"%.1f\" }}°C (>95°C for 2m). Check cooling and load now."
 
@@ -52,6 +54,7 @@ spec:
           labels:
             severity: warning
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "NUC chipset (PCH) temperature high"
             description: "{{ $labels.instance }} PCH is {{ $value | printf \"%.1f\" }}°C (>90°C for 10m)."
         - alert: NucChipsetTemperatureCritical
@@ -60,6 +63,7 @@ spec:
           labels:
             severity: critical
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "NUC chipset (PCH) temperature critical"
             description: "{{ $labels.instance }} PCH is {{ $value | printf \"%.1f\" }}°C (>100°C for 2m)."
 
@@ -70,6 +74,7 @@ spec:
           labels:
             severity: warning
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "NVMe SSD temperature high"
             description: "{{ $labels.instance }} NVMe hottest sensor is {{ $value | printf \"%.1f\" }}°C (>70°C for 10m)."
         - alert: NvmeTemperatureCritical
@@ -78,6 +83,7 @@ spec:
           labels:
             severity: critical
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "NVMe SSD temperature critical"
             description: "{{ $labels.instance }} NVMe hottest sensor is {{ $value | printf \"%.1f\" }}°C (>80°C for 5m)."
 
@@ -88,6 +94,7 @@ spec:
           labels:
             severity: warning
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "SATA SSD temperature high"
             description: "{{ $labels.instance }} {{ $labels.device }} is {{ $value | printf \"%.0f\" }}°C (>55°C for 15m)."
         - alert: SataSsdTemperatureCritical
@@ -96,6 +103,7 @@ spec:
           labels:
             severity: critical
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "SATA SSD temperature critical"
             description: "{{ $labels.instance }} {{ $labels.device }} is {{ $value | printf \"%.0f\" }}°C (>65°C for 5m)."
 
@@ -106,6 +114,7 @@ spec:
           labels:
             severity: warning
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "RPi5 CPU temperature high"
             description: "{{ $labels.instance }} CPU is {{ $value | printf \"%.1f\" }}°C (>75°C for 5m). Throttling starts around 85°C."
         - alert: Rpi5CpuTemperatureCritical
@@ -114,5 +123,6 @@ spec:
           labels:
             severity: critical
           annotations:
+            dashboard: "https://grafana-homelab.example.com/d/nodes-overview-temps"
             summary: "RPi5 CPU temperature critical"
             description: "{{ $labels.instance }} CPU is {{ $value | printf \"%.1f\" }}°C (>82°C for 2m). Check the fan and case airflow."
