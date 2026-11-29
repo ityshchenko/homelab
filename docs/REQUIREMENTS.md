@@ -1,17 +1,20 @@
 # Requirements — secrets & credentials to provide
 
 Everything here is stored encrypted in git (SOPS + age) **except** the age
-private key itself and a few out-of-band items. Keep a copy of each **master /
-recovery** item in **KeePassXC** — the ones marked 🔑 are unrecoverable if lost.
+private keys themselves and a few out-of-band items. `.sops.yaml` encrypts every
+`*.enc.yaml` to three age recipients — the in-cluster software key, the Secure
+Enclave on the admin Mac, and the YubiKey — and any one of them can decrypt.
+Keep at least two of the three recipient keys safe; the 🔑 items are unrecoverable
+if all three are lost.
 
-## 🔑 Master keys (store in KeePassXC, back up offline)
+## 🔑 Master keys (protected by the three SOPS recipients)
 
 | Item | Where it lives | Why it matters |
 | ---- | -------------- | -------------- |
-| **age private key** | `~/.config/sops/age/keys.txt` (full file contents) + in-cluster as `argocd/sops-age` secret | Decrypts **every** `*.enc.yaml`. Lose it → all committed secrets are unrecoverable. Public recipient `age1h308cwuv…` is in `.sops.yaml`. |
+| **age recipient keys** | Software key: in-cluster as `argocd/sops-age`. Secure Enclave: admin Mac (Touch ID). YubiKey: serial 15461596. Local file: `~/.config/sops/age/keys.txt`. | Decrypt **every** `*.enc.yaml`. Lose all three → all committed secrets are unrecoverable. Recipients are listed in `.sops.yaml`. |
 | **restic repo password** | `RESTIC_PASSWORD` in `apps/_backups/secret.enc.yaml` | Decrypts the Backblaze B2 backup repo. Lose it → backups are unrecoverable. |
 
-To read a generated value for storing in KeePassXC:
+To read a generated value (e.g. `RESTIC_PASSWORD`):
 ```bash
 export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt
 sops -d apps/_backups/secret.enc.yaml        # RESTIC_PASSWORD
@@ -33,7 +36,8 @@ sops <path>            # opens decrypted in $EDITOR, re-encrypts on save
 ## Secrets already generated (no action unless you want to rotate)
 
 Strong random values were generated this session and committed encrypted. Store
-them in KeePassXC for reference/recovery; no change needed to deploy.
+them encrypted in git (recoverable via any of the three SOPS recipients); no change
+needed to deploy.
 
 | Secret file | Keys | Used by |
 | ----------- | ---- | ------- |
