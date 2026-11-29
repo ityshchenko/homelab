@@ -55,11 +55,17 @@ re-applies the managed block. Keep the `tihon` HA password in KeePassXC.
 
 1. Open `http://192.168.88.7:8123` or `https://homeassistant-homelab.gooddev.space`.
 2. Follow the onboarding wizard to create your admin account.
-3. Once logged in, go to **Settings -> Devices & Services -> Add Integration -> MQTT**:
-   - **Broker:** `mosquitto` (or the ClusterIP / `192.168.88.42`)
-   - **Port:** `1883`
-   - **Username / Password:** Leave empty (anonymous access allowed)
-4. Home Assistant will immediately discover the Zigbee2MQTT bridge and all paired devices!
+3. The MQTT integration is **managed, not clicked**. Mosquitto has `allow_anonymous false`, and HA 2026.x
+   no longer imports broker settings from YAML. The `init-config` container therefore writes the MQTT
+   config entry to `/config/.storage/core.config_entries` on every pod start:
+   - **Broker:** `mosquitto:1883` (ClusterIP in `home-apps`)
+   - **Username:** `homeassistant`
+   - **Password:** env `MQTT_PASSWORD` from secret `mosquitto-users`, key `homeassistant-password`
+   - Created if missing, refreshed if present. UI edits to this entry are overwritten on the next pod start.
+4. Home Assistant discovers the Zigbee2MQTT bridge and all paired devices through MQTT discovery (prefix `homeassistant`).
+   Verify: **Settings -> Devices & Services -> MQTT** shows the connection, and **Zigbee2MQTT Bridge** appears under Devices.
+   To rotate the password, update `apps/mosquitto/secret.enc.yaml` and restart the HA pod. The init container
+   re-applies it.
 
 ---
 
