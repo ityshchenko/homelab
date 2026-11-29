@@ -230,21 +230,31 @@ Home Assistant includes a native **OneDrive** integration for backups:
 
 ### Method B: Disaster Recovery Kubernetes CronJob (`backup-onedrive.yaml`)
 For cluster-level PVC backups of Home Assistant and Zigbee2MQTT:
-1. Authorize Rclone locally:
+1. Authorize Rclone locally, writing the config to a private file outside the repo:
    ```bash
-   rclone config
-   # Create a remote named 'onedrive'
+   mkdir -m 700 -p ~/rclone-ha && rclone config --config ~/rclone-ha/rclone.conf
    ```
-2. Store the configuration in Kubernetes:
+   Answers used on 2026-11-29: new remote `onedrive`, storage `onedrive`, blank
+   client ID and secret, region `global`, blank tenant, browser sign-in, drive
+   option 1 (the default personal drive). Test with:
+   ```bash
+   rclone --config ~/rclone-ha/rclone.conf lsd onedrive:
+   ```
+2. Store the configuration in Kubernetes, then delete the local copy:
    ```bash
    kubectl -n home-apps create secret generic rclone-onedrive-config \
-     --from-file=rclone.conf=~/.config/rclone/rclone.conf
+     --from-file=rclone.conf=$HOME/rclone-ha/rclone.conf
+   rm -rf ~/rclone-ha
    ```
+   The secret must use the key `rclone.conf`, because the job mounts it at
+   `/root/.config/rclone`.
 3. Deploy the backup CronJob:
    ```bash
    kubectl apply -f backup-onedrive.yaml
    ```
-The job runs daily at `03:00 UTC` and syncs `/config/backups` directly to OneDrive.
+The job runs daily at `03:00 UTC` and runs `rclone sync` into
+`onedrive:HomeAssistant/Backups`. Sync mirrors the source, so files deleted from
+`/config/backups` are also deleted from OneDrive on the next run.
 
 ---
 
