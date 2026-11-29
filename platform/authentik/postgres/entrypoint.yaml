@@ -69,6 +69,10 @@ data:
     # legacy Bitnami primary (checked: max_connections=500, max_locks_per_transaction=64,
     # max_worker_processes=8, max_wal_senders=10, max_prepared_transactions=0).
     # Keep them in sync with the primary if it changes.
+    # pg_basebackup -R writes primary_conninfo without a password. The walreceiver uses
+    # libpq, which reads PGPASSWORD from the environment, so export it for streaming.
+    export PGPASSWORD="${POSTGRES_PASSWORD}"
+
     exec docker-entrypoint.sh postgres \
       -c hba_file=/etc/pg-hba/pg_hba.conf \
       -c wal_keep_size=1GB \
