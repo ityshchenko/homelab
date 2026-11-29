@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homelab</title>
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --text: #1d2330;
+      --muted: #6b7280;
+      --border: #e3e6ec;
+      --accent: #3b82f6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1218;
+        --card: #181c25;
+        --text: #e6e9ef;
+        --muted: #9aa3b2;
+        --border: #262c38;
+        --accent: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 2rem 1rem;
+    }
+    h1 { margin: 0 0 1.5rem; font-size: 1.6rem; text-align: center; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 1rem;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    a.card {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      padding: 1rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: inherit;
+      text-decoration: none;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    a.card:hover, a.card:focus-visible {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      outline: none;
+    }
+    .icon {
+      width: 44px;
+      height: 44px;
+      flex: none;
+      display: grid;
+      place-items: center;
+    }
+    .icon img { width: 44px; height: 44px; }
+    .avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 1.2rem;
+    }
+    .name { font-weight: 600; }
+    .desc { font-size: 0.85rem; color: var(--muted); margin-top: 0.15rem; }
+  </style>
+</head>
+<body>
+  <h1>Homelab</h1>
+  <main class="grid" id="grid"></main>
+
+  <script>
+    // To add a service, add one entry here. Icon names come from
+    // https://github.com/homarr-labs/dashboard-icons (filename without .svg).
+    const SERVICES = [
+      { name: "Home Assistant", desc: "Smart home",       url: "https://homeassistant-homelab.gooddev.space", icon: "homeassistant" },
+      { name: "Jellyfin",       desc: "Media server",     url: "https://jellyfin-homelab.gooddev.space",      icon: "jellyfin" },
+      { name: "qBittorrent",    desc: "Torrent client",   url: "https://qbittorrent-homelab.gooddev.space",   icon: "qbittorrent" },
+      { name: "Zigbee2MQTT",    desc: "Zigbee bridge",    url: "https://z2m-homelab.gooddev.space",           icon: "zigbee2mqtt" },
+      { name: "Grafana",        desc: "Dashboards",       url: "https://grafana-homelab.gooddev.space",       icon: "grafana" },
+      { name: "Authentik",      desc: "Single sign-on",   url: "https://auth-homelab.gooddev.space",          icon: "authentik" },
+    ];
+
+    const ICON_BASE = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/";
+    const grid = document.getElementById("grid");
+
+    function el(tag, attrs = {}, children = []) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      for (const c of children) node.append(c);
+      return node;
+    }
+
+    for (const s of SERVICES) {
+      const fallback = el("div", { class: "avatar", "aria-hidden": "true" }, [s.name.charAt(0)]);
+      const img = el("img", { src: ICON_BASE + s.icon + ".svg", alt: "", loading: "lazy" });
+      img.addEventListener("error", () => img.replaceWith(fallback));
+
+      grid.append(
+        el("a", { class: "card", href: s.url, target: "_blank", rel: "noopener" }, [
+          el("div", { class: "icon" }, [img]),
+          el("div", {}, [
+            el("div", { class: "name" }, [s.name]),
+            el("div", { class: "desc" }, [s.desc]),
+          ]),
+        ])
+      );
+    }
+  </script>
+</body>
+</html>
