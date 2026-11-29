@@ -36,7 +36,7 @@ spec:
             kubernetes.io/hostname: nuc-01
           containers:
             - name: restic
-              image: restic/restic:0.18.2
+              image: restic/restic:0.19.1
               envFrom:
                 # Provides RESTIC_REPOSITORY (b2:bucket:path), RESTIC_PASSWORD,
                 # B2_ACCOUNT_ID, B2_ACCOUNT_KEY.
@@ -99,7 +99,7 @@ spec:
             kubernetes.io/hostname: rpi5
           containers:
             - name: restic
-              image: restic/restic:0.18.2
+              image: restic/restic:0.19.1
               envFrom:
                 - secretRef:
                     name: restic-secret
