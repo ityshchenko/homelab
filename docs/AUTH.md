@@ -151,8 +151,9 @@ trailing-slash variants, and the per-user `/Users/{id}/Authenticate`. They use t
 Connect use other endpoints and are unaffected. Verify after any change with
 `POST` probes to those paths: each should return 403.
 
-**Known gap:** the macvlan LAN address (`macvlan-eno2-routed`) bypasses Traefik, so
-password login is not blocked there. See the open decision in the commit history.
+**Known gap (unresolved):** the macvlan LAN address (`macvlan-eno2-routed`) bypasses
+Traefik, so password login is not blocked there. Options: remove the macvlan
+interface from Jellyfin, or accept LAN-only password login.
 
 **Break-glass:** Port-forward the Service to bypass the ingress, then sign in with the
 local admin account from the setup wizard (password in KeePassXC):
