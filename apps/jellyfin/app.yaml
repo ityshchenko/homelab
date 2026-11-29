@@ -77,6 +77,86 @@ data:
       <SplashscreenEnabled>false</SplashscreenEnabled>
     </BrandingOptions>
 ---
+# Hardware-only transcoding policy (nuc-01 iGPU, Intel iHD via /dev/dri/renderD128).
+# - encoding.xml: copied to /config/config/encoding.xml by init-transcode-config on every start,
+#   so changes made in the Jellyfin UI are overwritten on the next pod restart. Git is the source.
+#   QuickSync is enabled for H.264/HEVC encode and for the decode codecs the iGPU supports.
+# - ffmpeg: Jellyfin's EncoderAppPath points at this wrapper. It refuses any job that asks for a
+#   software video encoder, so a transcode either runs on the iGPU or fails. Everything else
+#   (probing, audio, direct stream) is passed to jellyfin-ffmpeg unchanged.
+#   Software *decoding* followed by QSV *encoding* is still allowed: Jellyfin does that for codecs
+#   the iGPU cannot decode, and the output is still hardware-encoded.
+# - ffprobe: Jellyfin looks for ffprobe next to the configured ffmpeg, so it gets a passthrough too.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jellyfin-transcode
+  namespace: home-apps
+data:
+  encoding.xml: |
+    <?xml version="1.0" encoding="utf-8"?>
+    <EncodingOptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+      <EncodingThreadCount>-1</EncodingThreadCount>
+      <EnableFallbackFont>false</EnableFallbackFont>
+      <EnableAudioVbr>false</EnableAudioVbr>
+      <DownMixAudioBoost>2</DownMixAudioBoost>
+      <DownMixStereoAlgorithm>None</DownMixStereoAlgorithm>
+      <MaxMuxingQueueSize>2048</MaxMuxingQueueSize>
+      <EnableThrottling>false</EnableThrottling>
+      <ThrottleDelaySeconds>180</ThrottleDelaySeconds>
+      <EnableSegmentDeletion>false</EnableSegmentDeletion>
+      <SegmentKeepSeconds>0</SegmentKeepSeconds>
+      <HardwareAccelerationType>qsv</HardwareAccelerationType>
+      <EncoderAppPath>/opt/jellyfin-bin/ffmpeg</EncoderAppPath>
+      <EncoderAppPathDisplay>/opt/jellyfin-bin/ffmpeg</EncoderAppPathDisplay>
+      <VaapiDevice>/dev/dri/renderD128</VaapiDevice>
+      <QsvDevice>/dev/dri/renderD128</QsvDevice>
+      <EnableTonemapping>false</EnableTonemapping>
+      <EnableVppTonemapping>false</EnableVppTonemapping>
+      <EnableVideoToolboxTonemapping>false</EnableVideoToolboxTonemapping>
+      <H264Crf>23</H264Crf>
+      <H265Crf>28</H265Crf>
+      <EncoderPreset>auto</EncoderPreset>
+      <DeinterlaceDoubleRate>false</DeinterlaceDoubleRate>
+      <DeinterlaceMethod>yadif</DeinterlaceMethod>
+      <EnableDecodingColorDepth10Hevc>true</EnableDecodingColorDepth10Hevc>
+      <EnableDecodingColorDepth10Vp9>true</EnableDecodingColorDepth10Vp9>
+      <EnableHardwareEncoding>true</EnableHardwareEncoding>
+      <AllowHevcEncoding>false</AllowHevcEncoding>
+      <AllowAv1Encoding>false</AllowAv1Encoding>
+      <EnableSubtitleExtraction>true</EnableSubtitleExtraction>
+      <HardwareDecodingCodecs>
+        <string>h264</string>
+        <string>hevc</string>
+        <string>mpeg2video</string>
+        <string>vc1</string>
+        <string>vp8</string>
+        <string>vp9</string>
+      </HardwareDecodingCodecs>
+    </EncodingOptions>
+  ffmpeg: |
+    #!/bin/sh
+    # Hardware-only guard for Jellyfin's transcoder. Refuses software video encoders.
+    REAL=/usr/lib/jellyfin-ffmpeg/ffmpeg
+    prev=""
+    for arg in "$@"; do
+      case "$prev" in
+        -c:v|-c:v:*|-codec:v|-codec:v:*|-vcodec)
+          case "$arg" in
+            libx264|libx265|libsvtav1|libaom-av1|libvpx|libvpx-vp9|mpeg4|libxvid|mpeg2video|libwebp)
+              echo "jellyfin-ffmpeg guard: software video encoder '$arg' is disabled (hardware-only transcoding)" >&2
+              exit 1
+              ;;
+          esac
+          ;;
+      esac
+      prev="$arg"
+    done
+    exec "$REAL" "$@"
+  ffprobe: |
+    #!/bin/sh
+    exec /usr/lib/jellyfin-ffmpeg/ffprobe "$@"
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -166,6 +246,25 @@ spec:
             - name: branding
               mountPath: /branding
               readOnly: true
+        - name: init-transcode-config
+          image: busybox:stable
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /config/config
+              cp /transcode/encoding.xml /config/config/encoding.xml
+              echo "Transcoding config (QuickSync, hardware-only) written."
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: transcode
+              mountPath: /transcode
+              readOnly: true
       containers:
         - name: jellyfin
           image: lscr.io/linuxserver/jellyfin:latest
@@ -183,12 +282,13 @@ spec:
           securityContext:
             privileged: true
           resources:
+            # Idle use is ~550Mi. Transcoding, library scans and metadata work need headroom.
             requests:
-              cpu: 200m
-              memory: 512Mi
+              cpu: 1000m
+              memory: 1Gi
             limits:
               cpu: 4000m
-              memory: 4096Mi
+              memory: 8Gi
           volumeMounts:
             - name: config
               mountPath: /config
@@ -200,7 +300,25 @@ spec:
               mountPath: /downloads
             - name: dri
               mountPath: /dev/dri
+            - name: transcode-bin
+              mountPath: /opt/jellyfin-bin
+              readOnly: true
       volumes:
+        - name: transcode
+          configMap:
+            name: jellyfin-transcode
+            items:
+              - key: encoding.xml
+                path: encoding.xml
+        - name: transcode-bin
+          configMap:
+            name: jellyfin-transcode
+            defaultMode: 0755
+            items:
+              - key: ffmpeg
+                path: ffmpeg
+              - key: ffprobe
+                path: ffprobe
         - name: config
           persistentVolumeClaim:
             claimName: jellyfin-config
