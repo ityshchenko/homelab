@@ -145,7 +145,9 @@ Reconciled automatically by the root app once step 5 is green:
 
 - `platform/authentik` — identity provider; see [AUTH.md](AUTH.md).
 - `platform/monitoring` — metrics/dashboards.
-- `apps/*` — Home Assistant, Mosquitto, Zigbee2MQTT, qBittorrent, Jellyfin.
+- `apps/*` — Home Assistant, Mosquitto, Zigbee2MQTT, qBittorrent, Jellyfin, Samba.
+  Samba binds `192.168.2.65:445`, so the host must not run `smbd`
+  (`systemctl disable --now smbd nmbd`).
 
 ## 7. One-time host touches (previously the `add-ssh-key` Job)
 
