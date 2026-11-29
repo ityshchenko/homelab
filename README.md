@@ -1,7 +1,8 @@
 # Homelab
 
-GitOps-managed [k3s](https://k3s.io) homelab running on a single Intel NUC
-(`nuc-01`, `192.168.88.7`). Smart-home + media services, exposed to the internet
+GitOps-managed [k3s](https://k3s.io) homelab on two nodes: an Intel NUC
+(`nuc-01`, `192.168.88.7`, control-plane) and a Raspberry Pi 5 worker (`rpi5`,
+`192.168.88.42`). Smart-home + media services, exposed to the internet
 through a Cloudflare Tunnel as `*-homelab.gooddev.space`.
 
 The repository is the source of truth. **[Argo CD](https://argo-cd.readthedocs.io)**
@@ -13,11 +14,12 @@ reconciles the cluster to match `main`; secrets are committed encrypted with
 | Node     | Host              | Arch   | Role                | Notes                                             |
 | -------- | ----------------- | ------ | ------------------- | ------------------------------------------------- |
 | `nuc-01` | NUC7i5BNH         | amd64  | control-plane       | 32 GB RAM, NVMe 1 TB (`/`), SATA 2 TB (`/mnt/storage`) |
-| `rpi5`   | Raspberry Pi 5    | arm64  | (planned) worker    | 8 GB RAM, 256 GB NVMe. See [docs/RPI-NODE.md](docs/RPI-NODE.md) — **not joined yet**. |
+| `rpi5`   | Raspberry Pi 5    | arm64  | worker              | 8 GB RAM, 256 GB NVMe, `192.168.88.42`, no `eno2`. Joined 2026-11-29; placement in [docs/RPI-NODE.md](docs/RPI-NODE.md). |
 
-Two NICs on the NUC: `eno1` (1 GbE, `192.168.88.0/24`, management + Cloudflare
-tunnel) and `eno2` (2.5 GbE, `192.168.2.0/24`, bandwidth-heavy workloads + host
-SMB share). See [docs/NETWORKING.md](docs/NETWORKING.md).
+Two NICs on the NUC: `eno1` (1 GbE, core `192.168.88.0/24`: k8s, management,
+Cloudflare tunnel) and `eno2` (2.5 GbE, VLAN 2 `192.168.2.0/24`, `192.168.2.65`:
+SMB, LAN Jellyfin via Traefik, qBittorrent P2P). There's no macvlan; services use the
+host addresses. See [docs/NETWORKING.md](docs/NETWORKING.md).
 
 ## Repository layout
 
@@ -25,22 +27,36 @@ SMB share). See [docs/NETWORKING.md](docs/NETWORKING.md).
 bootstrap/        # one-time cluster bootstrap (Argo CD + KSOPS, root app-of-apps)
 infrastructure/   # cluster-wide services, reconciled first (sync-waves)
   cert-manager/     ClusterIssuer (controller installed via Helm at bootstrap)
-  traefik/          Traefik Helm values (installed with Helm in ns `traefik`, not by Argo)
-  multus/           Multus CNI (multi-NIC)
-  macvlan/          NetworkAttachmentDefinitions for eno1/eno2
+  traefik/          Traefik Helm values (installed with Helm in ns `traefik`, not by Argo;
+                    nuc-01, hostPort 80/443 on both NICs)
+  multus/           Multus CNI. Unused, pending removal (docs/NETWORKING.md)
+  macvlan/          NetworkAttachmentDefinitions. Unused, pending removal
   cloudflared/      Cloudflare Tunnel deployment
-platform/         # shared platform services (authentik, monitoring)
+platform/         # shared platform services
+  authentik/        Authentik IdP: blueprints, forward-auth middleware, LDAP outpost
+    postgres/         Authentik Postgres primary (rpi5) + streaming standby (nuc-01)
+  monitoring/       extra manifests/secrets for kube-prometheus-stack (Grafana, Alertmanager→Telegram)
 apps/             # user workloads in the home-apps namespace
   home-assistant/   Home Assistant + OneDrive backup CronJob
-  mosquitto/        MQTT broker
-  zigbee2mqtt/      Zigbee bridge (SLZB-06MU coordinator)
-  qbittorrent/      Torrent client (eno2-routed)
-  jellyfin/         Media server (eno2-routed, QuickSync)
+  mosquitto/        MQTT broker (rpi5)
+  zigbee2mqtt/      Zigbee bridge (rpi5, SLZB-06MU coordinator over TCP)
+  qbittorrent/      Torrent client (hostNetwork, P2P bound to eno2, port 6881)
+  jellyfin/         Media server (QuickSync; LAN via Traefik on eno2)
+  samba/            SMB shares for /mnt/storage (hostNetwork, eno2, Authentik-managed users)
+  dashboard/        Landing page at homelab.gooddev.space
+  _backups/         restic → Backblaze B2 CronJobs (one per node)
 docs/             # architecture + runbooks
 ```
 
-Each leaf directory is a self-contained Kustomize base (`kustomize build <dir>`
-works standalone) wrapped by an Argo CD `Application`.
+Each leaf directory is a self-contained Kustomize base wrapped by an Argo CD
+`Application` in `bootstrap/apps/`. Leaves without secrets build standalone with
+`kustomize build <dir>`; leaves with a KSOPS generator also need
+`--enable-alpha-plugins --enable-exec` and a decrypting age key.
+
+Loki, Alloy (UniFi syslog) and smartctl-exporter have no leaf directory. They are
+Helm charts whose values live inline in their `bootstrap/apps/platform-*.yaml`.
+So do the Helm values for `authentik` and `monitoring`, which also have a leaf
+directory for extra manifests and secrets.
 
 ## Public services
 
@@ -67,7 +83,9 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - **Work with secrets (SOPS):** [docs/SECRETS.md](docs/SECRETS.md)
 - **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
 - **Authentication / SSO:** [docs/AUTH.md](docs/AUTH.md)
-- **Add the Raspberry Pi worker:** [docs/RPI-NODE.md](docs/RPI-NODE.md) — planned; not joined yet
+- **Raspberry Pi worker (placement, rebuild/re-join):** [docs/RPI-NODE.md](docs/RPI-NODE.md)
+- **Logging (UniFi syslog → Loki):** [docs/LOGGING.md](docs/LOGGING.md)
+- **Networking (eno1/eno2):** [docs/NETWORKING.md](docs/NETWORKING.md)
 - **Smart-home stack:** [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)
 
 ## Conventions
@@ -77,5 +95,10 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - Secrets live beside the manifests that use them as `secret.enc.yaml`
   (SOPS-encrypted). Never commit a plaintext secret — see [docs/SECRETS.md](docs/SECRETS.md).
 - Sync order is controlled with `argocd.argoproj.io/sync-wave` annotations:
-  multus → macvlan → cert-manager → cloudflared → platform (authentik, monitoring) → apps.
-  See [docs/ARGOCD.md](docs/ARGOCD.md).
+  multus → macvlan → cert-manager → cloudflared → authentik (+ postgres) →
+  monitoring/loki → alloy/smartctl-exporter → apps. See [docs/ARGOCD.md](docs/ARGOCD.md).
+- The `root` app is synced **manually**. After changing anything in `bootstrap/apps/`
+  (adding apps, Helm values), sync `root`. Child apps auto-sync.
+- Workloads that need `eno2`, `/mnt/storage`, QuickSync or amd64 are pinned to
+  `nuc-01`. Stateful pods on rpi5 use a hard `nodeSelector`, because local-path
+  volumes are node-bound.

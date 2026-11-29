@@ -1,11 +1,15 @@
-# Raspberry Pi 5 — teardown + worker-join runbook
+# Raspberry Pi 5 — worker node
 
-**Status: DONE — rpi5 joined as a worker on 2026-11-29.** Workload placement is listed at the end. The rpi-5
-(`tihon@192.168.88.42`, hostname `RPI5`, arm64, 8 GB, 256 GB NVMe) currently runs
-an **old standalone Flux k3s cluster** that must be wiped before it can join the
-NUC cluster as a worker.
+**Status: joined as a k3s agent (worker) on 2026-11-29.** The rpi-5
+(`tihon@192.168.88.42`, node name `rpi5`, arm64, 8 GB, 256 GB NVMe, Debian 13,
+k3s `v1.36.5+k3s1`) is `Ready` in the NUC cluster. The current workload placement
+is at the [end of this file](#workloads-running-on-rpi5-as-of-2026-11-29).
 
-## Current state (measured 2026-11-28)
+Steps 1–5 below are the runbook that was followed. They are kept for rebuilding
+or re-joining the Pi. Step 1 and Step 2 (salvaging and wiping the old Flux
+cluster) are already done. On a fresh OS install, skip straight to Step 3.
+
+## Pre-join state (historical, measured 2026-11-28)
 
 - rpi-5 is a k3s **server** (control-plane `rpi5`) from an old GitOps setup
   (repo `github.com/ityshchenko/homelab`, Flux). Two dead amd64 workers
@@ -29,9 +33,9 @@ Re-verify before proceeding (should succeed):
 ssh tihon@192.168.88.42 'nc -vz 192.168.88.7 6443'
 ```
 
-Note: the rpi has no `eno2`, so it cannot run workloads that use the
-`macvlan-eno2*` NADs or the `/mnt/storage` hostPath (those stay pinned to
-`nuc-01` — see Step 4).
+Note: the rpi has no `eno2`, so it cannot run workloads that bind to the NUC's eno2
+address (samba, qbittorrent, Traefik) or use the `/mnt/storage` hostPath. Those stay
+pinned to `nuc-01` (see Step 4 and [NETWORKING.md](NETWORKING.md)).
 
 ## Step 1 — Salvage anything worth keeping
 
@@ -72,8 +76,7 @@ On the NUC, get the node token:
 ssh tihon@192.168.88.7 'sudo cat /var/lib/rancher/k3s/server/node-token'
 ```
 
-On the rpi (match the NUC's k3s version `v1.36.5+k3s1`; adjust `K3S_URL` to the
-path chosen in the blocker section):
+On the rpi (match the NUC's k3s version `v1.36.5+k3s1`):
 ```bash
 curl -sfL https://get.k3s.io | \
   INSTALL_K3S_VERSION=v1.36.5+k3s1 \
@@ -99,7 +102,7 @@ The rpi is arm64 and lower-powered; keep heavy/arch-specific work on the NUC.
   - `jellyfin` (QuickSync `/dev/dri`, amd64 image) → `nodeSelector:
     kubernetes.io/hostname: nuc-01` (already implicitly required by its hostPath
     `/dev/dri`; make it explicit).
-  - `restic-pv-backup` already pins `kubernetes.io/hostname: nuc-01` (local-path
+  - `restic-backup` already pins `kubernetes.io/hostname: nuc-01` (local-path
     data lives there).
   - `home-assistant` uses `hostNetwork` + host integrations on the NUC → keep on
     `nuc-01`.
@@ -108,12 +111,18 @@ The rpi is arm64 and lower-powered; keep heavy/arch-specific work on the NUC.
   run anywhere with network access), authentik `worker`. Add a `nodeSelector` or
   affinity only when you actually want them to move.
 
-### Pre-staged (commented, inactive until join)
+### Pinned to nuc-01 (in place)
 
-To avoid surprises, add explicit `nodeSelector: { kubernetes.io/hostname: nuc-01 }`
-to `jellyfin` and `home-assistant` now (single-node, so it's a no-op today but
-becomes correct the moment the rpi joins). Everything else stays schedulable
-anywhere by default.
+These have an explicit `nodeSelector: {kubernetes.io/hostname: nuc-01}`:
+- home-assistant, jellyfin, qbittorrent, samba
+- Traefik (Helm values `nodeSelector`; hostPort 80/443 on both NUC NICs)
+- the `restic-backup` CronJob
+- multus
+- loki, alloy, smartctl-exporter (in their `bootstrap/apps/platform-*.yaml` values)
+- the `authentik-pg-nuc` standby
+
+Anything without a selector can land on either node, so its image must be
+multi-arch.
 
 ## Step 5 — Verify multi-node health
 
@@ -126,9 +135,10 @@ kubectl --context homelab-cluster describe node rpi5 | grep -A5 Taints
 The Multus DaemonSet is pinned to `nuc-01` (its init container installs amd64 CNI
 plugins), so it never runs on the rpi. Merge that change before joining.
 
-Multus/macvlan note: the `macvlan-eno2*` NADs reference `eno2`, which only exists
-on the NUC. Pods using those attachments (qbittorrent, jellyfin) must stay on
-`nuc-01` — another reason to pin them. The rpi has no `eno2`.
+eno2 note: samba and qbittorrent bind to `192.168.2.65` (hostNetwork), and Traefik
+serves LAN Jellyfin on it. That address only exists on the NUC, so they must stay on
+`nuc-01`. Multus/macvlan are no longer used (removal runbook in
+[NETWORKING.md](NETWORKING.md)).
 
 ## Workloads running on rpi5 (as of 2026-11-29)
 
@@ -140,6 +150,9 @@ on the NUC. Pods using those attachments (qbittorrent, jellyfin) must stay on
 | zigbee2mqtt | hard `nodeSelector` | PVC `zigbee2mqtt-data-v2`; coordinator reached over TCP at `192.168.3.9:6638` (route verified from rpi5) |
 | grafana | hard `nodeSelector` | PVC `grafana-data-v2` (`platform/monitoring/grafana-pvc.yaml`) |
 | alertmanager | hard `nodeSelector` | fresh volume; only silences were lost |
+| authentik-pg-rpi5 (Postgres **primary**) | hard `nodeSelector`, `hostNetwork` | streaming standby `authentik-pg-nuc` on nuc-01; failover in `platform/authentik/postgres/FAILOVER.md` |
+| dashboard | unpinned (currently here) | stateless |
+| traefik | unpinned (currently here) | Helm release, not Argo-managed |
 
 local-path volumes are bound to the node that first used them, so a soft preference
 cannot move a stateful pod; those use a hard `nodeSelector`. If the rpi is down they
