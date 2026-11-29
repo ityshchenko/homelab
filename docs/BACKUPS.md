@@ -34,8 +34,10 @@ TTL to every host's snapshots.
 Credentials (`restic-secret`, SOPS) — set the B2 values before first run
 (see [REQUIREMENTS.md](REQUIREMENTS.md)):
 `RESTIC_PASSWORD`, `RESTIC_REPOSITORY=b2:<bucket>:homelab`, `B2_ACCOUNT_ID`,
-`B2_ACCOUNT_KEY`. **Back up `RESTIC_PASSWORD` in KeePassXC** — without it the B2
-repo is unrecoverable.
+`B2_ACCOUNT_KEY`. The values live in the SOPS-encrypted `secret.enc.yaml`, which is
+encrypted to three age recipients (software key in-cluster, Secure Enclave on the
+Mac, YubiKey); any one of them can decrypt it. Losing `RESTIC_PASSWORD` makes the B2
+repo unrecoverable, so keep at least two of the three recipient keys safe.
 
 ### Inspect / restore
 Run restic from a throwaway pod with the same secret, or locally with the B2
