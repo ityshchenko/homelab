@@ -80,8 +80,12 @@ spec:
           env:
             - name: TZ
               value: "Etc/UTC"
-            # z2m substitutes ${MQTT_PASSWORD} in configuration.yaml at runtime.
-            - name: MQTT_PASSWORD
+            # z2m does NOT expand ${...} inside configuration.yaml (the literal string
+            # was being sent as the password -> "Not authorized"). Use its native
+            # ZIGBEE2MQTT_CONFIG_* env overrides, which win over the file.
+            - name: ZIGBEE2MQTT_CONFIG_MQTT_USER
+              value: zigbee2mqtt
+            - name: ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: mosquitto-users
