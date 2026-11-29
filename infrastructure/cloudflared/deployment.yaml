@@ -26,12 +26,13 @@ spec:
       labels:
         app: cloudflared
     spec:
-      # Spread the 2 replicas across nuc-01 and rpi5 (soft: both fall back to one
-      # node if the other is down).
+      # One replica per node (nuc-01 + rpi5). Hard rule: if a node is down the
+      # second replica waits Pending while the other keeps serving. (A soft rule
+      # let both replicas pile onto one node during rolling updates.)
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app: cloudflared
