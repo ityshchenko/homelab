@@ -322,7 +322,7 @@ spec:
     - websecure
   routes:
     - kind: Rule
-      priority: 100
+      priority: 1000
       match: Host(`jellyfin-homelab.gooddev.space`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
       middlewares:
         - name: jellyfin-block-local-login
