@@ -6,8 +6,6 @@ namespace: argocd
 # Sync order is controlled per-Application with argocd.argoproj.io/sync-wave:
 #   infrastructure (-10..-7) -> platform (0..1) -> apps (10)
 resources:
-  - infra-multus.yaml
-  - infra-macvlan.yaml
   - infra-cert-manager.yaml
   - infra-cloudflared.yaml
   - platform-authentik.yaml

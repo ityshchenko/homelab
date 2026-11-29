@@ -79,8 +79,6 @@ to be healthy before starting the next. Children sync in this order:
 
 | Wave | Application | Why |
 | --- | --- | --- |
-| -10 | multus | CNI that other pods attach to |
-| -9 | macvlan | NetworkAttachmentDefinitions, which need multus |
 | -8 | cert-manager | ClusterIssuer and certificates |
 | -7 | cloudflared | Tunnel, which needs networking |
 | 0 | authentik, authentik-postgres | Identity provider (and its database) that apps authenticate against |
@@ -94,7 +92,7 @@ are Helm installs done by hand (see [BOOTSTRAP.md](BOOTSTRAP.md) §2–3). The
 those two with `helm upgrade`, not by pushing to git.
 
 A new app that depends on nothing special should use `"10"`. If a wave's
-Application is unhealthy, later waves wait, so a broken `multus` blocks
+Application is unhealthy, later waves wait, so a broken `cert-manager` blocks
 everything after it.
 
 ## Day-to-day workflow
