@@ -142,6 +142,18 @@ spec:
               persistence:
                 enabled: true
                 size: 8Gi
+              # Staging for the rpi5 standby (platform/authentik/postgres): `all` does not
+              # match replication, so an explicit replication rule is required.
+              # Same rules as platform/authentik/postgres/configmap.yaml.
+              pgHbaConfiguration: |
+                local   all          all                        scram-sha-256
+                host    all          all   127.0.0.1/32         scram-sha-256
+                host    all          all   ::1/128              scram-sha-256
+                host    all          all   10.42.0.0/16         scram-sha-256
+                host    all          all   192.168.88.0/24      scram-sha-256
+                host    replication  authentik  10.42.0.0/16    scram-sha-256
+                host    replication  authentik  192.168.88.0/24 scram-sha-256
+                local   replication  all                        scram-sha-256
     # 2. The namespace-local resources (SOPS secret + forward-auth middleware).
     - repoURL: https://github.com/ityshchenko/homelab
       targetRevision: main

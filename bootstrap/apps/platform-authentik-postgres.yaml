@@ -1,0 +1,26 @@
+# Authentik Postgres (rpi5 primary / NUC standby). Manual sync only: Argo never
+# auto-applies it, so a failover-time Endpoints patch is not reverted by selfHeal.
+# Staged: not yet referenced from bootstrap/apps/kustomization.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: authentik-postgres
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ityshchenko/homelab
+    targetRevision: main
+    path: platform/authentik/postgres
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: authentik
+  # No automated block: sync by hand in the Argo UI or with `argocd app sync`.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Self-managed Authentik Postgres (staged). Synced by the manual-sync Argo app
+# authentik-postgres (bootstrap/apps/platform-authentik-postgres.yaml), not by the
+# authentik app. service.yaml (selectorless Service) is added at cutover, because
+# the Bitnami chart's Service of the same name exists until then.
+resources:
+  - configmap.yaml
+  - entrypoint.yaml
+  - statefulsets.yaml
