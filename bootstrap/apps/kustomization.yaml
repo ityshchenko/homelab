@@ -12,6 +12,8 @@ resources:
   - infra-cloudflared.yaml
   - platform-authentik.yaml
   - platform-monitoring.yaml
+  - platform-loki.yaml
+  - platform-alloy.yaml
   - app-backups.yaml
   - app-home-assistant.yaml
   - app-mosquitto.yaml
