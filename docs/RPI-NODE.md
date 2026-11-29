@@ -147,7 +147,6 @@ serves LAN Jellyfin on it. That address only exists on the NUC, so they must sta
 | alertmanager | hard `nodeSelector` | fresh volume; only silences were lost |
 | authentik-pg-rpi5 (Postgres **primary**) | hard `nodeSelector`, `hostNetwork` | streaming standby `authentik-pg-nuc` on nuc-01; failover in `platform/authentik/postgres/FAILOVER.md` |
 | dashboard | unpinned (currently here) | stateless |
-| traefik | unpinned (currently here) | Helm release, not Argo-managed |
 
 local-path volumes are bound to the node that first used them, so a soft preference
 cannot move a stateful pod; those use a hard `nodeSelector`. If the rpi is down they

@@ -51,6 +51,21 @@ restic restore latest --target /restore --include '*homeassistant-config*'
 # Then stop the app, copy files into its PVC dir on the host, restart.
 ```
 
+### Troubleshooting: Job pods stuck on an old image
+
+A CronJob's image change does not reach Jobs it already created. The Job's pod
+template is fixed when the Job is created, so a Job made before a fix keeps
+retrying the old image. On 2026-11-29 the `restic/restic:0.18.2` tag was replaced
+by `0.19.1`, and a scheduled Job kept failing with `ImagePullBackOff` for about
+12 hours. Fix it by deleting the stale Job, then triggering a run instead of
+waiting for the schedule:
+
+```bash
+kubectl --context homelab-cluster -n home-apps delete job <stale-job>
+kubectl --context homelab-cluster -n home-apps create job manual-restic-nuc-N --from=cronjob/restic-backup
+kubectl --context homelab-cluster -n home-apps wait --for=condition=complete job/manual-restic-nuc-N --timeout=600s
+```
+
 ## 2. k3s host config + datastore — snapshot & restore
 
 The restic job captures `state.db` live, which is adequate for this single-node
@@ -90,6 +105,9 @@ kubectl get nodes,pods -A
 `apps/home-assistant/backup-onedrive.yaml` syncs HA's `/config/backups` to
 OneDrive daily at 03:00 via rclone (`rclone-onedrive-config` secret, out-of-band).
 App-level convenience on top of the restic PV backup.
+
+The `rclone-onedrive-config` secret was created in `home-apps` on 2026-11-29. If it
+is ever lost, re-create it as described in [HOMEASSISTANT.md](HOMEASSISTANT.md).
 
 ## What is NOT backed up
 
