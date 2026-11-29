@@ -43,6 +43,10 @@ ports:
 service:
   spec:
     type: ClusterIP
+# Live ~36Mi idle; the default was BestEffort.
+resources:
+  requests:
+    memory: 128Mi
 # One replica holding hostPorts on one node: a surge pod could never schedule.
 updateStrategy:
   type: RollingUpdate
