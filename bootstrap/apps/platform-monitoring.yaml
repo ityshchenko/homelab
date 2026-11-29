@@ -57,6 +57,13 @@ spec:
               existingSecret: grafana-admin
               userKey: admin-user
               passwordKey: admin-password
+            # Loki = UniFi syslog logs (platform-loki.yaml, platform-alloy.yaml).
+            additionalDataSources:
+              - name: Loki
+                type: loki
+                access: proxy
+                url: http://loki.monitoring.svc.cluster.local:3100
+                isDefault: false
             # Data lives on rpi5 (PVC defined in platform/monitoring/grafana-pvc.yaml).
             persistence:
               enabled: true
