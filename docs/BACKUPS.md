@@ -26,6 +26,11 @@ mounts two host paths read-only and backs them up to a B2 bucket:
 
 Retention is a 30-day TTL: `restic forget --prune --keep-within 30d`.
 
+PV data that lives on **rpi5** (zigbee2mqtt, mosquitto, grafana, alertmanager) is
+covered by the `restic-backup-rpi5` CronJob (02:45, pinned to `rpi5`, same B2 repo,
+host `rpi5`). It only backs up; the nuc-01 job's `forget --prune` applies the 30-day
+TTL to every host's snapshots.
+
 Credentials (`restic-secret`, SOPS) — set the B2 values before first run
 (see [REQUIREMENTS.md](REQUIREMENTS.md)):
 `RESTIC_PASSWORD`, `RESTIC_REPOSITORY=b2:<bucket>:homelab`, `B2_ACCOUNT_ID`,
