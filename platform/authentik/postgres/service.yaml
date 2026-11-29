@@ -1,6 +1,5 @@
-# Staged for cutover (NOT in kustomization.yaml yet: the Bitnami chart's Service
-# with this name exists until cutover). Selectorless, so the active primary is set by
-# the Endpoints object, which is NOT in git. Set it with the commands in FAILOVER.md.
+# Selectorless Service for the active primary. The Endpoints object is NOT in git;
+# it is set by hand (FAILOVER.md). Owned by the authentik-postgres app.
 apiVersion: v1
 kind: Service
 metadata:
