@@ -107,31 +107,10 @@ spec:
     metadata:
       labels:
         app: jellyfin
-      annotations:
-        k8s.v1.cni.cncf.io/networks: macvlan-eno2-routed
     spec:
       nodeSelector:
         kubernetes.io/hostname: nuc-01
       initContainers:
-        - name: init-routes
-          image: busybox:latest
-          command:
-            - sh
-            - -c
-            - |
-              set -e
-              ETH0_GW=$(ip route show 10.42.0.0/16 | awk '{print $3}')
-              if [ -z "$ETH0_GW" ]; then
-                ETH0_GW=$(ip route show dev eth0 | awk '/default via/ {print $3}')
-              fi
-              if [ -n "$ETH0_GW" ]; then
-                echo "Adding cluster service route via Flannel gateway $ETH0_GW"
-                ip route add 10.43.0.0/16 via "$ETH0_GW" dev eth0 || true
-              fi
-          securityContext:
-            capabilities:
-              add:
-                - NET_ADMIN
         - name: init-sso-plugin
           image: curlimages/curl:latest
           securityContext:
@@ -201,12 +180,6 @@ spec:
             - name: http
               containerPort: 8096
               protocol: TCP
-            - name: discovery
-              containerPort: 7359
-              protocol: UDP
-            - name: dlna
-              containerPort: 1900
-              protocol: UDP
           securityContext:
             privileged: true
           resources:
@@ -235,7 +208,7 @@ spec:
           emptyDir: {}
         - name: media
           hostPath:
-            path: /mnt/storage/downloads/
+            path: /mnt/storage/media/
             type: Directory
         - name: downloads
           hostPath:
@@ -293,9 +266,12 @@ spec:
                 port:
                   number: 8096
 ---
-# Blocks local password logins on the public ingress. The SSO plugin and Quick Connect
-# use other endpoints, so they are unaffected. An allow-list that matches no client
-# returns 403 to everyone. Port-forwarding the Service bypasses the ingress (break-glass).
+# Password logins are allowed only from the LAN. Traefik matches sourceRange against the
+# TCP peer address (no ipStrategy, so X-Forwarded-For is ignored). LAN clients keep
+# their real 192.168.x address because Traefik listens through hostPort on both NICs.
+# Cloudflare-tunnel requests come from a cloudflared pod (10.42.x) and get 403.
+# The SSO plugin and Quick Connect use other endpoints, so they are unaffected.
+# Port-forwarding the Service bypasses the ingress (break-glass).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -304,9 +280,9 @@ metadata:
 spec:
   ipAllowList:
     sourceRange:
-      - 192.0.2.1/32
+      - 192.168.0.0/16
 ---
-# Password-login routes -> 403. A Traefik IngressRoute is used instead of a plain Ingress
+# Password-login routes -> 403 unless the client is on the LAN. A Traefik IngressRoute is used instead of a plain Ingress
 # because Ingress path matching is exact and case-sensitive, so `/users/authenticatebyname`
 # and `/Users/AuthenticateByName/` slipped past the block. This regex is case-insensitive,
 # tolerates a trailing slash, and also covers the per-user `/Users/{id}/Authenticate` route.

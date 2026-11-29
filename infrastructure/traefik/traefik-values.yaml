@@ -18,3 +18,26 @@ gateway:
 additionalArguments:
   - "--entryPoints.web.forwardedHeaders.trustedIPs=127.0.0.1/32,10.42.0.0/16"
   - "--entryPoints.websecure.forwardedHeaders.trustedIPs=127.0.0.1/32,10.42.0.0/16"
+
+# Run on the NUC and listen on both NICs through hostPort (portmap DNAT):
+#   eno1 192.168.88.7  (core VLAN)
+#   eno2 192.168.2.65  (VLAN 2, 2.5G: LAN Jellyfin via the UniFi A record)
+# hostPort keeps the real client IP (ServiceLB/svclb masquerades it). The
+# Jellyfin password-login allow-list (192.168.0.0/16) relies on that.
+# cloudflared reaches Traefik through the ClusterIP Service. See docs/NETWORKING.md.
+nodeSelector:
+  kubernetes.io/hostname: nuc-01
+ports:
+  web:
+    hostPort: 80
+  websecure:
+    hostPort: 443
+service:
+  spec:
+    type: ClusterIP
+# One replica holding hostPorts on one node: a surge pod could never schedule.
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 0
