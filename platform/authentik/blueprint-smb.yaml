@@ -4,7 +4,8 @@
 # expose, so Samba cannot check Authentik passwords directly. Instead:
 #   - Membership in `smb-users` decides who gets an SMB account.
 #   - Each member creates an Authentik App password with identifier `smb-<username>`
-#     (User settings -> Tokens and App passwords) and uses it as the SMB password.
+#     (User settings -> Tokens and App passwords, expiry up to 365 days) and uses it
+#     as the SMB password.
 #   - The samba pod's `authentik-sync` sidecar reads the members and their app
 #     passwords through the API as the `smb-sync` service account, then adds,
 #     updates or removes Samba users. Runbook: docs/AUTH.md "SMB".
@@ -32,6 +33,10 @@ data:
           name: smb-users
         attrs:
           is_superuser: false
+          # Members may create app passwords valid for up to a year (the tenant default
+          # caps them at 1 day). The expiry is still chosen when the token is created.
+          attributes:
+            goauthentik.io/user/token-maximum-lifetime: days=365
 
       # Read-only access for the sync: list users, list tokens, read app-password keys.
       - model: authentik_rbac.role
