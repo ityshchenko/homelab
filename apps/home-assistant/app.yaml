@@ -39,6 +39,13 @@ spec:
       initContainers:
         - name: init-config
           image: ghcr.io/home-assistant/home-assistant:stable
+          env:
+            # Mosquitto password for the `homeassistant` user (MQTT config entry, step 5).
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mosquitto-users
+                  key: homeassistant-password
           command:
             - python3
             - -c
@@ -147,6 +154,45 @@ spec:
               content = re.sub(r"\n*# BEGIN sso \(managed.*?# END sso \(managed\)\n?", "\n", content, flags=re.S)
               config_file.write_text(content.rstrip("\n") + "\n\n" + sso_block)
               print("Wrote managed SSO block to configuration.yaml")
+
+              # 5. MQTT broker config entry (Mosquitto, user `homeassistant`).
+              # HA 2026.x no longer imports broker settings from YAML, so the entry lives in
+              # .storage/core.config_entries. Reconciled on every pod start: created if missing,
+              # broker/password refreshed if present. Password comes from env MQTT_PASSWORD
+              # (mosquitto-users secret), never from git. Edits made in the HA UI are overwritten.
+              import datetime, os, uuid
+              entries_file = pathlib.Path("/config/.storage/core.config_entries")
+              mqtt_password = os.environ.get("MQTT_PASSWORD", "")
+              if not mqtt_password:
+                  print("MQTT_PASSWORD not set; skipping MQTT config entry")
+              elif not entries_file.exists():
+                  print("core.config_entries missing (first boot); MQTT entry not written")
+              else:
+                  store = json.loads(entries_file.read_text())
+                  entries = store["data"]["entries"]
+                  now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                  mqtt_data = {"broker": "mosquitto", "port": 1883,
+                               "username": "homeassistant", "password": mqtt_password}
+                  mqtt_options = {"discovery": True, "discovery_prefix": "homeassistant"}
+                  existing = [e for e in entries if e.get("domain") == "mqtt"]
+                  if existing:
+                      existing[0]["data"] = mqtt_data
+                      existing[0]["options"] = mqtt_options
+                      existing[0]["modified_at"] = now
+                      print("Refreshed MQTT config entry")
+                  else:
+                      entries.append({
+                          "created_at": now, "modified_at": now,
+                          "data": mqtt_data, "options": mqtt_options,
+                          "disabled_by": None, "discovery_keys": {},
+                          "domain": "mqtt", "entry_id": uuid.uuid4().hex.upper()[:26],
+                          "minor_version": 1, "pref_disable_new_entities": False,
+                          "pref_disable_polling": False, "source": "user",
+                          "subentries": [], "title": "Mosquitto",
+                          "unique_id": None, "version": 2,
+                      })
+                      print("Created MQTT config entry")
+                  entries_file.write_text(json.dumps(store, indent=2))
           volumeMounts:
             - name: config
               mountPath: /config
