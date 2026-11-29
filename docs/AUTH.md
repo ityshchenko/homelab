@@ -53,6 +53,9 @@ RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
 - `platform/authentik/blueprint-passkey-first.yaml` — gates the password stage of
   `default-authentication-flow` so users with a registered passkey are asked for
   the passkey instead of a password. Users without a passkey still get the password.
+- `platform/authentik/blueprint-smb.yaml`: the `smb-users` group (members are managed
+  in the UI), the `smb-sync` service account and role, and its API token (from SOPS
+  secret `smb-sync-token`). See the SMB section.
 
 **Manual (one-time, in the Authentik UI — stateful by design):**
 Passkey/MFA device enrollment. Per-app access policies (optional — by default
@@ -98,6 +101,7 @@ all authenticated users can reach all apps).
 | Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it. |
 | Home Assistant | OIDC only     | **no**       | Authentik is the only login (`hass-oidc-auth`, public PKCE client). Local HA logins are disabled. Access limited to `homeassistant-users` / `homeassistant-admins`. See the Home Assistant section. |
 | Grafana        | yes (OIDC)    | **no**       | Native `generic_oauth` against Authentik, confidential client. Access limited to `grafana-users` / `grafana-admins`; `grafana-admins` → Admin role. Local `grafana-admin` login is break-glass only (`/login?disableAutoLogin=true`). See the Grafana section. |
+| SMB (samba)    | app password  | n/a          | Members of `smb-users` sign in with an Authentik app password `smb-<username>`, synced by a sidecar. See the SMB section. |
 
 ## Grafana SSO configuration
 
@@ -143,21 +147,24 @@ rotate the secret, update both files.
 2. In a browser, sign in to Jellyfin with Authentik, open the user menu →
    *Quick Connect*, and enter the code.
 
-**Local password login is blocked at the edge.** The Traefik IngressRoutes
+**Local password login is LAN-only.** The Traefik IngressRoutes
 `jellyfin-block-password-login` (HTTP) and `jellyfin-block-password-login-tls` (HTTPS)
-return 403 for password-login requests: `/Users/AuthenticateByName`, its case and
+match password-login requests: `/Users/AuthenticateByName`, its case and
 trailing-slash variants, and the per-user `/Users/{id}/Authenticate`. They use the
-`jellyfin-block-local-login` Middleware in `apps/jellyfin/app.yaml`. SSO and Quick
-Connect use other endpoints and are unaffected. Verify after any change with
-`POST` probes to those paths: each should return 403.
+`jellyfin-block-local-login` Middleware in `apps/jellyfin/app.yaml`, an `ipAllowList`
+of `192.168.0.0/16` matched against the TCP peer address (X-Forwarded-For is ignored):
+- LAN clients keep their real address, because Traefik listens through hostPort on
+  both NICs. They may use password login.
+- Requests through the Cloudflare tunnel come from a cloudflared pod (`10.42.x`) and
+  get 403.
 
-**Accepted exception (LAN):** Jellyfin also listens on its macvlan address
-`192.168.2.227` (`macvlan-eno2-routed`), which bypasses Traefik, so password login
-is not blocked on the LAN. This is deliberate: LAN clients stream 4K HDR (~80 Mbps)
-directly to avoid loading the ingress. `jellyfin-homelab.gooddev.space` is pinned to
-`192.168.2.227` by an A record on the UniFi controller, so LAN clients reach Jellyfin
-directly and the Traefik block does not apply to them. Remote access still goes
-through Cloudflare and Authentik.
+SSO and Quick Connect use other endpoints and are unaffected. Verify after any change
+with `POST` probes to those paths: 403 from off-LAN, not 403 from the LAN.
+
+**LAN path:** all clients go through Traefik. `jellyfin-homelab.gooddev.space` has a
+UniFi local-DNS A record → `192.168.2.65` (eno2, 2.5G), so LAN streams (4K HDR,
+~80 Mbps) use eno2. Remote access goes through Cloudflare and Authentik. See
+[NETWORKING.md](NETWORKING.md).
 
 **Break-glass:** Port-forward the Service to bypass the ingress, then sign in with the
 local admin account from the setup wizard (password in KeePassXC):
@@ -165,15 +172,71 @@ local admin account from the setup wizard (password in KeePassXC):
 `http://localhost:8096`. The Authentik `akadmin` account is the fallback for the
 Authentik side.
 
-**Caveat:** Clients that reach Jellyfin directly on its macvlan LAN address
-(`macvlan-eno2-routed`) bypass Traefik, so password login still works there. The
-`DefaultProvider` setting only controls the provider assigned after SSO login and is
-left at `Default` on purpose.
+**Note:** The `DefaultProvider` setting only controls the provider assigned after SSO
+login and is left at `Default` on purpose.
 
-**Libraries:** The Jellyfin media folder is mounted at `/media` and `/downloads`
-(hostPath `/mnt/storage/downloads/`). Jellyfin stores libraries in its database,
-not in config files, so add each library in Dashboard → Libraries once, pointing at
-`/media` or `/downloads`.
+**Libraries:** `/media` is hostPath `/mnt/storage/media/` (the SMB `media` share), and
+`/downloads` is `/mnt/storage/downloads/` (the SMB `downloads` share and qBittorrent's
+download dir). Jellyfin stores libraries in its database, not in config files, so add
+each library in Dashboard → Libraries once, pointing at `/media` or `/downloads`.
+
+## SMB
+
+SMB runs in k3s (`apps/samba`, community image `ghcr.io/servercontainers/samba`,
+hostNetwork on nuc-01, bound to `192.168.2.65`). It replaces the old host `smbd`.
+
+**Why not Authentik passwords directly?** SMB clients authenticate with NTLM, which
+needs NT hashes. Authentik's LDAP outpost doesn't expose them, and passkey-first
+logins would break LDAP binds anyway. So Authentik decides *who* gets an account, and
+an Authentik **app password** is the SMB password.
+
+**Pieces**
+- `platform/authentik/blueprint-smb.yaml` creates:
+  - the group `smb-users`
+  - the service account `smb-sync`, with role `smb-sync`: view users, groups, tokens
+    and token keys
+  - its API token `smb-sync-api`, whose key comes from `SMB_SYNC_TOKEN`
+- The token is stored twice as SOPS secrets (same value, different namespaces):
+  `platform/authentik/smb-sync-secret.enc.yaml` (`smb-sync-token`, `authentik`) and
+  `apps/samba/secret.enc.yaml` (`samba-authentik-token`, `home-apps`).
+- The `authentik-sync` sidecar polls every 60 s. It lists active members of
+  `smb-users`, and for each one looks for an unexpired app password with identifier
+  `smb-<username>` **owned by that user**. It writes the result to an in-memory
+  emptyDir. The samba container's `apply-users.sh` turns that into Unix + Samba
+  accounts every 15 s, and removes accounts that are no longer listed.
+- Each key read is logged in Authentik as a `secret_view` event. Keys are cached and
+  re-read only when the token changes, or once a day.
+
+**Give someone access**
+1. Admin: add the user to `smb-users` (Authentik → Directory → Groups).
+2. Optional, admin: set user attribute `smb_uid` to pin the Unix UID. The default is
+   `2000 + pk`, the same as the LDAP outpost's uidNumber. `tihon` → `1000` and
+   `maria` → `1001` match the old host accounts.
+3. User: Authentik → User settings → Tokens and App passwords → Create App password,
+   identifier `smb-<username>`. Copy the key; that's the SMB password. App passwords
+   may expire (user attribute `goauthentik.io/user/token-expires`). When one expires,
+   SMB access stops until the user creates a new one.
+4. Connect: `smb://192.168.2.65/<share>` (Finder ⌘K) with the Authentik username and
+   the app-password key.
+
+**Revoke:** remove the user from `smb-users`, deactivate them, or delete the app
+password. The account is gone within about 75 s. Existing sessions end on reconnect.
+
+**Shares and ownership** (`/mnt/storage/<share>`)
+
+| Share | Owner of new files | Notes |
+|---|---|---|
+| `downloads` | forced `1000:100` | same as qBittorrent and Jellyfin (PUID 1000 / PGID 100) |
+| `media` | the user's UID, group `users` | 0664 / 2775, so Jellyfin can read it |
+| `general` | the user's UID, group `users` | 0664 / 2775 |
+| `timemachine` | `<user>:<user>`, subdir `<user>/` mode 0700 | `fruit:time machine`, max 400G per user |
+
+**Debug**
+```bash
+kubectl --context homelab-cluster -n home-apps logs deploy/samba -c authentik-sync
+kubectl --context homelab-cluster -n home-apps logs deploy/samba -c samba | grep SYNC
+kubectl --context homelab-cluster -n home-apps exec deploy/samba -c samba -- pdbedit -L
+```
 
 ## Home Assistant SSO configuration
 
