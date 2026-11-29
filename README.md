@@ -52,8 +52,12 @@ works standalone) wrapped by an Argo CD `Application`.
 | `z2m-homelab.example.com`           | Zigbee2MQTT    | Authentik forward-auth¹   |
 | `auth-homelab.example.com`          | Authentik      | (the IdP itself)          |
 | `grafana-homelab.example.com`       | Grafana        | Authentik forward-auth¹   |
+| `homelab.example.com`               | Dashboard (links to all of the above) | Authentik forward-auth¹ |
 
 ¹ Authentik SSO — see [docs/AUTH.md](docs/AUTH.md).
+
+The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
+(the `SERVICES` array). When you add a public service, add an entry there too.
 
 ## Getting started
 
