@@ -5,6 +5,7 @@ kind: Kustomization
 # source (the Helm chart deploys Prometheus/Grafana/etc.).
 resources:
   - forward-auth-middleware.yaml
+  - grafana-pvc.yaml
 
 # grafana-admin credentials, SOPS-encrypted; KSOPS decrypts at build time.
 generators:
