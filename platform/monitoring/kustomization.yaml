@@ -14,6 +14,8 @@ resources:
 generators:
   - secret-generator.yaml
   - grafana-oidc-secret-generator.yaml
+  # Alertmanager config (Telegram receiver), SOPS-encrypted.
+  - alertmanager-telegram-secret-generator.yaml
 
 # Grafana dashboard ConfigMaps. The chart's sidecar loads anything labelled
 # grafana_dashboard=1 (searchNamespace ALL). The stock "Nodes Overview" is
