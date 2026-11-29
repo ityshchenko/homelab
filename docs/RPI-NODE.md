@@ -1,6 +1,6 @@
 # Raspberry Pi 5 — teardown + worker-join runbook
 
-**Status: IN PROGRESS (started 2026-11-29).** The rpi-5
+**Status: DONE — rpi5 joined as a worker on 2026-11-29.** Workload placement is listed at the end. The rpi-5
 (`rpi5`, hostname `RPI5`, arm64, 8 GB, 256 GB NVMe) currently runs
 an **old standalone Flux k3s cluster** that must be wiped before it can join the
 NUC cluster as a worker.
@@ -129,3 +129,22 @@ plugins), so it never runs on the rpi. Merge that change before joining.
 Multus/macvlan note: the `macvlan-eno2*` NADs reference `eno2`, which only exists
 on the NUC. Pods using those attachments (qbittorrent, jellyfin) must stay on
 `nuc-01` — another reason to pin them. The rpi has no `eno2`.
+
+## Workloads running on rpi5 (as of 2026-11-29)
+
+| Workload | Placement | Notes |
+| --- | --- | --- |
+| cloudflared | 1 of 2 replicas (hard topology spread, one per node) | stateless |
+| authentik worker | preferred (soft node affinity) | stateless; set in `bootstrap/apps/platform-authentik.yaml` |
+| mosquitto | hard `nodeSelector` | PVC `mosquitto-data-v2`; `hostPort: 1883` is now on `192.168.88.42` |
+| zigbee2mqtt | hard `nodeSelector` | PVC `zigbee2mqtt-data-v2`; coordinator reached over TCP at `192.168.3.9:6638` (route verified from rpi5) |
+| grafana | hard `nodeSelector` | PVC `grafana-data-v2` (`platform/monitoring/grafana-pvc.yaml`) |
+| alertmanager | hard `nodeSelector` | fresh volume; only silences were lost |
+
+local-path volumes are bound to the node that first used them, so a soft preference
+cannot move a stateful pod; those use a hard `nodeSelector`. If the rpi is down they
+stay Pending. Their data is backed up by the `restic-backup-rpi5` CronJob
+(see [BACKUPS.md](BACKUPS.md)).
+
+`bootstrap/apps/*.yaml` changes need a **manual sync of the `root` app** (it has no
+automated sync policy by design).
