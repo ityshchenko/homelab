@@ -306,29 +306,29 @@ spec:
     sourceRange:
       - 192.0.2.1/32
 ---
-# Higher-priority route: exact path /Users/AuthenticateByName (password login) -> 403.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+# Password-login routes -> 403. A Traefik IngressRoute is used instead of a plain Ingress
+# because Ingress path matching is exact and case-sensitive, so `/users/authenticatebyname`
+# and `/Users/AuthenticateByName/` slipped past the block. This regex is case-insensitive,
+# tolerates a trailing slash, and also covers the per-user `/Users/{id}/Authenticate` route.
+# Quick Connect (`/Users/AuthenticateWithQuickConnect`) does not match and is unaffected.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
 metadata:
   name: jellyfin-block-password-login
   namespace: home-apps
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    traefik.ingress.kubernetes.io/router.middlewares: home-apps-jellyfin-block-local-login@kubernetescrd
 spec:
-  ingressClassName: traefik
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - kind: Rule
+      priority: 100
+      match: Host(`jellyfin-homelab.example.com`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
+      middlewares:
+        - name: jellyfin-block-local-login
+          namespace: home-apps
+      services:
+        - name: jellyfin
+          port: 8096
   tls:
-    - hosts:
-        - jellyfin-homelab.example.com
-      secretName: jellyfin-homelab-tls
-  rules:
-    - host: jellyfin-homelab.example.com
-      http:
-        paths:
-          - path: /Users/AuthenticateByName
-            pathType: Exact
-            backend:
-              service:
-                name: jellyfin
-                port:
-                  number: 8096
+    secretName: jellyfin-homelab-tls
