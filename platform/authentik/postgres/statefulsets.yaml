@@ -1,0 +1,173 @@
+# Staged. Two Postgres 17 StatefulSets, one per node. Only one is primary at a time.
+#   authentik-pg-rpi5  -> intended primary (rpi5, 192.168.88.42)
+#   authentik-pg-nuc   -> intended standby (nuc-01, 192.168.88.7)
+# Role is chosen at start by the DB_ROLE env: "primary" or "standby".
+# A standby with an empty data dir runs pg_basebackup from PRIMARY_HOST first.
+# Both use hostPort 5432 so the selectorless Service/Endpoints can reach either.
+# Passwords come from the existing authentik-secrets secret (postgresql_password),
+# so no new SOPS secret is required.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: authentik-pg-rpi5
+  namespace: authentik
+  labels:
+    app: authentik-pg
+spec:
+  serviceName: authentik-pg-rpi5
+  replicas: 1
+  selector:
+    matchLabels:
+      app: authentik-pg
+      pgnode: rpi5
+  template:
+    metadata:
+      labels:
+        app: authentik-pg
+        pgnode: rpi5
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: rpi5
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:17.11-trixie
+          command: ["/bin/bash", "/entrypoint/entrypoint.sh"]
+          env:
+            # Staging: standby of the current (Bitnami) primary. Its ClusterIP is used
+            # because the Bitnami pod has no hostPort. Flip to DB_ROLE=primary at cutover.
+            - name: DB_ROLE
+              value: standby
+            - name: PRIMARY_HOST
+              value: "10.43.207.23" # authentik-postgresql ClusterIP (legacy primary); verify before use
+            - name: PEER_HOST
+              value: "192.168.88.7" # nuc-01; fence check only, see entrypoint.yaml
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_DB
+              value: authentik
+            - name: POSTGRES_USER
+              value: authentik
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: authentik-secrets
+                  key: postgresql_password
+          ports:
+            - name: postgres
+              containerPort: 5432
+              hostPort: 5432
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: hba
+              mountPath: /etc/pg-hba
+              readOnly: true
+            - name: entrypoint
+              mountPath: /entrypoint
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: hba
+          configMap:
+            name: authentik-pg-hba
+        - name: entrypoint
+          configMap:
+            name: authentik-pg-entrypoint
+            defaultMode: 0755
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 8Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: authentik-pg-nuc
+  namespace: authentik
+  labels:
+    app: authentik-pg
+spec:
+  serviceName: authentik-pg-nuc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: authentik-pg
+      pgnode: nuc
+  template:
+    metadata:
+      labels:
+        app: authentik-pg
+        pgnode: nuc
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:17.11-trixie
+          command: ["/bin/bash", "/entrypoint/entrypoint.sh"]
+          env:
+            - name: DB_ROLE
+              value: standby
+            - name: PRIMARY_HOST
+              value: "192.168.88.42" # rpi5; change to 192.168.88.7 only if the NUC is primary
+            - name: PEER_HOST
+              value: "192.168.88.42" # rpi5; fence check only, see entrypoint.yaml
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_DB
+              value: authentik
+            - name: POSTGRES_USER
+              value: authentik
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: authentik-secrets
+                  key: postgresql_password
+          ports:
+            - name: postgres
+              containerPort: 5432
+              hostPort: 5432
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: hba
+              mountPath: /etc/pg-hba
+              readOnly: true
+            - name: entrypoint
+              mountPath: /entrypoint
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: hba
+          configMap:
+            name: authentik-pg-hba
+        - name: entrypoint
+          configMap:
+            name: authentik-pg-entrypoint
+            defaultMode: 0755
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 8Gi
