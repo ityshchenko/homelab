@@ -38,10 +38,10 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
      --from-file=keys.txt=$HOME/.config/sops/age/keys.txt
    ```
 
-## 2. Ingress + CNI + networking
+## 2. Ingress
 
 > Traefik and the cert-manager controller (§3) are **Helm releases installed by
-> hand, outside Argo CD**. Multus, macvlan, the cert-manager issuer and cloudflared
+> hand, outside Argo CD**. The cert-manager issuer and cloudflared
 > are Argo Applications (`bootstrap/apps/infra-*.yaml`), so the `kubectl apply -k`
 > commands below are only needed to bring things up *before* Argo exists; once §5
 > is done Argo reconciles them.
@@ -54,15 +54,9 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
    ```
    To change its config, edit the values file and run `helm upgrade` with the same
    arguments.
-2. **Multus** (multi-NIC):
-   ```bash
-   kubectl apply -k infrastructure/multus
-   ```
-3. **Macvlan NADs** for `eno1`/`eno2`:
-   ```bash
-   kubectl apply -k infrastructure/macvlan
-   ```
-   Details and the routing rationale: [NETWORKING.md](NETWORKING.md).
+   Traefik runs on `nuc-01` with hostPort 80/443 on both NICs. The two-NIC design
+   and the host routing it needs are in [NETWORKING.md](NETWORKING.md). There's no
+   Multus or macvlan.
 
 ## 3. cert-manager + ClusterIssuer
 
