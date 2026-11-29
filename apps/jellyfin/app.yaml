@@ -311,6 +311,9 @@ spec:
 # and `/Users/AuthenticateByName/` slipped past the block. This regex is case-insensitive,
 # tolerates a trailing slash, and also covers the per-user `/Users/{id}/Authenticate` route.
 # Quick Connect (`/Users/AuthenticateWithQuickConnect`) does not match and is unaffected.
+# Priority 1000 beats the plain Ingress router (priority 57). Two routes, one per
+# entrypoint: a router with `tls` set only matches TLS requests, so the HTTP route
+# (used by the Cloudflare tunnel) must not carry it.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -319,6 +322,24 @@ metadata:
 spec:
   entryPoints:
     - web
+  routes:
+    - kind: Rule
+      priority: 1000
+      match: Host(`jellyfin-homelab.gooddev.space`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
+      middlewares:
+        - name: jellyfin-block-local-login
+          namespace: home-apps
+      services:
+        - name: jellyfin
+          port: 8096
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: jellyfin-block-password-login-tls
+  namespace: home-apps
+spec:
+  entryPoints:
     - websecure
   routes:
     - kind: Rule
