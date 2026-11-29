@@ -117,7 +117,6 @@ These have an explicit `nodeSelector: {kubernetes.io/hostname: nuc-01}`:
 - home-assistant, jellyfin, qbittorrent, samba
 - Traefik (Helm values `nodeSelector`; hostPort 80/443 on both NUC NICs)
 - the `restic-backup` CronJob
-- multus
 - loki, alloy, smartctl-exporter (in their `bootstrap/apps/platform-*.yaml` values)
 - the `authentik-pg-nuc` standby
 
@@ -132,13 +131,9 @@ kubectl --context homelab-cluster get pods -A -o wide          # check placement
 kubectl --context homelab-cluster describe node rpi5 | grep -A5 Taints
 ```
 
-The Multus DaemonSet is pinned to `nuc-01` (its init container installs amd64 CNI
-plugins), so it never runs on the rpi. Merge that change before joining.
-
 eno2 note: samba and qbittorrent bind to `192.168.2.65` (hostNetwork), and Traefik
 serves LAN Jellyfin on it. That address only exists on the NUC, so they must stay on
-`nuc-01`. Multus/macvlan are no longer used (removal runbook in
-[NETWORKING.md](NETWORKING.md)).
+`nuc-01`. There's no Multus/macvlan anymore.
 
 ## Workloads running on rpi5 (as of 2026-11-29)
 

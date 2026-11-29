@@ -29,8 +29,6 @@ infrastructure/   # cluster-wide services, reconciled first (sync-waves)
   cert-manager/     ClusterIssuer (controller installed via Helm at bootstrap)
   traefik/          Traefik Helm values (installed with Helm in ns `traefik`, not by Argo;
                     nuc-01, hostPort 80/443 on both NICs)
-  multus/           Multus CNI. Unused, pending removal (docs/NETWORKING.md)
-  macvlan/          NetworkAttachmentDefinitions. Unused, pending removal
   cloudflared/      Cloudflare Tunnel deployment
 platform/         # shared platform services
   authentik/        Authentik IdP: blueprints, forward-auth middleware, LDAP outpost
@@ -95,7 +93,7 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - Secrets live beside the manifests that use them as `secret.enc.yaml`
   (SOPS-encrypted). Never commit a plaintext secret — see [docs/SECRETS.md](docs/SECRETS.md).
 - Sync order is controlled with `argocd.argoproj.io/sync-wave` annotations:
-  multus → macvlan → cert-manager → cloudflared → authentik (+ postgres) →
+  cert-manager → cloudflared → authentik (+ postgres) →
   monitoring/loki → alloy/smartctl-exporter → apps. See [docs/ARGOCD.md](docs/ARGOCD.md).
 - The `root` app is synced **manually**. After changing anything in `bootstrap/apps/`
   (adding apps, Helm values), sync `root`. Child apps auto-sync.

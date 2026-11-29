@@ -74,33 +74,21 @@ qBittorrent) aren't affected. If this matters, mark connections that arrive on e
 Unchanged. Home Assistant is hostNetwork on the NUC (core VLAN); Mosquitto is described
 in [HOMEASSISTANT.md](HOMEASSISTANT.md).
 
-## Removing Multus + macvlan (pending maintenance step)
+## History: Multus + macvlan (removed 2026-11-29)
 
-After the move above, nothing uses the `macvlan-eno*` NADs. Multus is a "thin" plugin:
-the DaemonSet writes `00-multus.conf` and a kubeconfig with its ServiceAccount token
-into the k3s CNI dir on the NUC. **When the DaemonSet and its ServiceAccount are deleted,
-that token stops working and every new pod sandbox on nuc-01 fails** until the file is
-removed. Do the two steps back to back:
+qBittorrent and Jellyfin used to get a macvlan interface on eno2 through Multus. That
+gave them a new IP and MAC on every restart, six near-duplicate NADs and a sync-wave
+dependency for everything else, so it was replaced by the host-IP model above.
 
-1. Confirm no pod uses a NAD:
-   `kubectl --context homelab-cluster get pods -A -o jsonpath='{range .items[*]}{.metadata.annotations.k8s\.v1\.cni\.cncf\.io/networks}{"\n"}{end}' | sort -u`
-   should print nothing.
-2. In git, delete `infrastructure/multus/`, `infrastructure/macvlan/`,
-   `bootstrap/apps/infra-multus.yaml` and `bootstrap/apps/infra-macvlan.yaml`, and remove
-   them from `bootstrap/apps/kustomization.yaml`. Push, then manually sync `root`
-   (prune). The Application finalizers delete the DaemonSet, RBAC, CRDs and NADs.
-3. Immediately on the NUC (sudo needs your password):
-   ```bash
-   sudo rm -f /var/lib/rancher/k3s/agent/etc/cni/net.d/00-multus.conf
-   sudo rm -rf /var/lib/rancher/k3s/agent/etc/cni/net.d/multus.d
-   ls /var/lib/rancher/k3s/agent/etc/cni/net.d/   # only 10-flannel.conflist left
-   ```
-   containerd picks up the remaining flannel config, so no k3s restart is needed.
-   Running pods keep their network.
-4. Check: `kubectl --context homelab-cluster -n home-apps rollout restart deploy/dashboard`
-   (any pod on the NUC) comes up Running. Then update the docs that still mention
-   Multus (CLAUDE.md sync waves, `docs/ARGOCD.md`, `docs/BOOTSTRAP.md`,
-   `docs/RPI-NODE.md`, README).
+How it was removed, in case the same thing is ever needed again:
+1. A privileged `hostNetwork` + `hostPID` pod on the NUC (so it needs no CNI) waits until
+   the Multus process is gone, then deletes `00-multus.conflist` and `multus.d/` from
+   `/var/lib/rancher/k3s/agent/etc/cni/net.d/` and checks that `10-flannel.conflist` is
+   still there. This replaces ssh+sudo, which needs an interactive password on the NUC.
+2. Delete the `multus` and `macvlan` Applications (git removal plus a pruning sync of
+   `root`).
 
-The extra CNI binaries the init container copied (`/opt/cni/bin/*`,
-`/var/lib/rancher/k3s/data/cni/macvlan`, `multus`) are harmless and can stay.
+Order matters. The thin Multus plugin leaves `00-multus.conflist` and a kubeconfig with
+its ServiceAccount token in the CNI dir. containerd uses the lowest-named config, so
+once the DaemonSet and its token are gone, every new pod sandbox on nuc-01 fails until
+that file is removed. Running pods are not affected.
