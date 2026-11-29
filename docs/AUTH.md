@@ -151,9 +151,13 @@ trailing-slash variants, and the per-user `/Users/{id}/Authenticate`. They use t
 Connect use other endpoints and are unaffected. Verify after any change with
 `POST` probes to those paths: each should return 403.
 
-**Known gap (unresolved):** the macvlan LAN address (`macvlan-eno2-routed`) bypasses
-Traefik, so password login is not blocked there. Options: remove the macvlan
-interface from Jellyfin, or accept LAN-only password login.
+**Accepted exception (LAN):** Jellyfin also listens on its macvlan address
+`192.168.2.227` (`macvlan-eno2-routed`), which bypasses Traefik, so password login
+is not blocked on the LAN. This is deliberate: LAN clients stream 4K HDR (~80 Mbps)
+directly to avoid loading the ingress. `jellyfin-homelab.example.com` is pinned to
+`192.168.2.227` by an A record on the UniFi controller, so LAN clients reach Jellyfin
+directly and the Traefik block does not apply to them. Remote access still goes
+through Cloudflare and Authentik.
 
 **Break-glass:** Port-forward the Service to bypass the ingress, then sign in with the
 local admin account from the setup wizard (password in KeePassXC):
