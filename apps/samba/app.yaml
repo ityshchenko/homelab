@@ -130,6 +130,10 @@ data:
     # new, changed or the cache entry is older than KEY_REFRESH.
     cache = {}
     last_notes = None
+    # Grace period (see sync_once): last written rows, and passes each user has been missing.
+    MISSING_GRACE = int(os.environ.get("MISSING_GRACE", "3"))
+    last_rows = {}
+    missing = {}
 
     def sync_once():
         global last_notes
@@ -175,11 +179,28 @@ data:
                 notes.append(f"{name}: uid {uid} out of range, skipping")
                 continue
             rows.append(f"{name}\t{uid}\t{key}\n")
+        # Grace period: a user missing from this pass keeps last pass's row for
+        # MISSING_GRACE more passes. One empty or partial Authentik response then can't
+        # remove an active SMB account. A real removal takes effect after the grace.
+        current = {r.split("\t", 1)[0]: r for r in rows}
+        for name, row in last_rows.items():
+            if name in current:
+                missing.pop(name, None)
+                continue
+            missing[name] = missing.get(name, 0) + 1
+            if missing[name] <= MISSING_GRACE:
+                current[name] = row
+                log(f"{name}: not in this Authentik pass ({missing[name]}/{MISSING_GRACE}), keeping account")
+            else:
+                missing.pop(name, None)
+                log(f"{name}: missing for {MISSING_GRACE} passes, removing account")
+        last_rows.clear()
+        last_rows.update(current)
         if notes != last_notes:  # log skips once, not on every pass
             for note in notes:
                 log(note)
             last_notes = notes
-        content = "".join(sorted(rows))
+        content = "".join(sorted(current.values()))
         try:
             with open(STATE, encoding="utf-8") as f:
                 if f.read() == content:
@@ -191,7 +212,7 @@ data:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(content)
         os.replace(tmp, STATE)
-        log("accounts: " + (", ".join(r.split("\t", 1)[0] for r in sorted(rows)) or "(none)"))
+        log("accounts: " + (", ".join(sorted(current)) or "(none)"))
 
     while True:
         try:
