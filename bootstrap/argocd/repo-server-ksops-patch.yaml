@@ -25,6 +25,10 @@ spec:
               mountPath: /custom-tools
       containers:
         - name: argocd-repo-server
+          # Live ~145Mi; manifest renders (kustomize/helm) spike above idle.
+          resources:
+            requests:
+              memory: 256Mi
           env:
             - name: XDG_CONFIG_HOME
               value: /.config

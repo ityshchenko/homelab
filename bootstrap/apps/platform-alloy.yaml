@@ -30,6 +30,10 @@ spec:
           nodeSelector:
             kubernetes.io/hostname: nuc-01
         alloy:
+          # Live ~47Mi, right at the chart default request. Give it headroom for pod log tailing.
+          resources:
+            requests:
+              memory: 128Mi
           configMap:
             create: true
             content: |
