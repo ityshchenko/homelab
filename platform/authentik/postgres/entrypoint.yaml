@@ -76,7 +76,10 @@ data:
     # libpq, which reads PGPASSWORD from the environment, so export it for streaming.
     export PGPASSWORD="${POSTGRES_PASSWORD}"
 
-    exec docker-entrypoint.sh postgres \
+    # Drop to postgres with setpriv, not gosu: gosu hung at 100% CPU as PID 1 on nuc-01.
+    # docker-entrypoint.sh then runs as non-root and skips its own gosu step.
+    exec setpriv --reuid=postgres --regid=postgres --init-groups \
+      docker-entrypoint.sh postgres \
       -c hba_file=/etc/pg-hba/pg_hba.conf \
       -c wal_keep_size=1GB \
       -c max_connections=500 \
