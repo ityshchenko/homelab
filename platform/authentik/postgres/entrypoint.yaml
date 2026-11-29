@@ -26,16 +26,20 @@ data:
     chown postgres:postgres "$DATA_ROOT" "$PGDATA"
     chmod 0700 "$PGDATA"
 
+    # Password file for streaming. pg_basebackup -R writes primary_conninfo with
+    # passfile=/tmp/pgpass, so this must exist for the walreceiver on EVERY start,
+    # not just during the basebackup. Wildcard host so it works for either node.
+    umask 077
+    echo "*:5432:*:authentik:${POSTGRES_PASSWORD}" > /tmp/pgpass
+    chown postgres /tmp/pgpass
+
     if [ ! -s "$PGDATA/PG_VERSION" ]; then
       if [ "${DB_ROLE}" = "standby" ]; then
         log "empty data dir: pg_basebackup from ${PRIMARY_HOST}"
         # Run as root: under `gosu postgres` the basebackup hung at 100% CPU in this image.
         # Then hand the files to postgres.
-        umask 077
-        echo "${PRIMARY_HOST}:5432:*:authentik:${POSTGRES_PASSWORD}" > /tmp/pgpass
         PGPASSFILE=/tmp/pgpass pg_basebackup \
           -h "${PRIMARY_HOST}" -p 5432 -U authentik -D "$PGDATA" -X stream -R
-        rm -f /tmp/pgpass
         chown -R postgres:postgres "$PGDATA"
         chmod 0700 "$PGDATA"
       else
