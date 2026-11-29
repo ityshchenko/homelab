@@ -26,6 +26,10 @@ spec:
         app: authentik-pg
         pgnode: rpi5
     spec:
+      # hostNetwork: Postgres listens on the node IP, so the Endpoints can point at a
+      # stable address. A pod IP changes on every restart; hostPort DNAT refused pod traffic.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       nodeSelector:
         kubernetes.io/hostname: rpi5
       containers:
@@ -54,7 +58,6 @@ spec:
           ports:
             - name: postgres
               containerPort: 5432
-              hostPort: 5432
               protocol: TCP
           volumeMounts:
             - name: data
@@ -109,6 +112,8 @@ spec:
         app: authentik-pg
         pgnode: nuc
     spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       nodeSelector:
         kubernetes.io/hostname: nuc-01
       containers:
@@ -136,7 +141,6 @@ spec:
           ports:
             - name: postgres
               containerPort: 5432
-              hostPort: 5432
               protocol: TCP
           volumeMounts:
             - name: data
