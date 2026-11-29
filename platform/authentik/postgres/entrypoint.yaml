@@ -65,6 +65,15 @@ data:
       exec sleep infinity
     fi
 
+    # A standby must have settings >= the primary's, or startup aborts. These match the
+    # legacy Bitnami primary (checked: max_connections=500, max_locks_per_transaction=64,
+    # max_worker_processes=8, max_wal_senders=10, max_prepared_transactions=0).
+    # Keep them in sync with the primary if it changes.
     exec docker-entrypoint.sh postgres \
       -c hba_file=/etc/pg-hba/pg_hba.conf \
-      -c wal_keep_size=1GB
+      -c wal_keep_size=1GB \
+      -c max_connections=500 \
+      -c max_locks_per_transaction=64 \
+      -c max_worker_processes=8 \
+      -c max_wal_senders=10 \
+      -c max_prepared_transactions=0
