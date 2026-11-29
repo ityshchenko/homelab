@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Homelab</title>
   <style>
+    /* Default is light. Dark applies when the user picks it, or when the OS
+       prefers dark and the user hasn't picked light. */
     :root {
+      color-scheme: light;
       --bg: #f5f6f8;
       --card: #ffffff;
       --text: #1d2330;
@@ -13,8 +16,18 @@
       --border: #e3e6ec;
       --accent: #3b82f6;
     }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f1218;
+      --card: #181c25;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --border: #262c38;
+      --accent: #60a5fa;
+    }
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
         --bg: #0f1218;
         --card: #181c25;
         --text: #e6e9ef;
@@ -77,9 +90,34 @@
     }
     .name { font-weight: 600; }
     .desc { font-size: 0.85rem; color: var(--muted); margin-top: 0.15rem; }
+    .theme-toggle {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      padding: 0.4rem 0.8rem;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .theme-toggle:hover { border-color: var(--accent); }
+    .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   </style>
+  <script>
+    // Apply the saved theme before first paint to avoid a flash of the wrong theme.
+    (function () {
+      try {
+        var t = localStorage.getItem("theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
+  <button class="theme-toggle" id="theme-toggle" type="button"></button>
   <h1>Homelab</h1>
   <main class="grid" id="grid"></main>
 
@@ -120,6 +158,34 @@
         ])
       );
     }
+  </script>
+  <script>
+    // Cycles Auto -> Light -> Dark. Auto removes the saved choice and follows the OS.
+    const THEME_MODES = ["auto", "light", "dark"];
+    const themeBtn = document.getElementById("theme-toggle");
+
+    function currentMode() {
+      return document.documentElement.dataset.theme || "auto";
+    }
+
+    function renderThemeButton() {
+      const mode = currentMode();
+      themeBtn.textContent = "Theme: " + mode.charAt(0).toUpperCase() + mode.slice(1);
+      themeBtn.setAttribute("aria-label", "Color theme: " + mode + ". Click to change.");
+    }
+
+    themeBtn.addEventListener("click", () => {
+      const next = THEME_MODES[(THEME_MODES.indexOf(currentMode()) + 1) % THEME_MODES.length];
+      if (next === "auto") delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = next;
+      try {
+        if (next === "auto") localStorage.removeItem("theme");
+        else localStorage.setItem("theme", next);
+      } catch (e) {}
+      renderThemeButton();
+    });
+
+    renderThemeButton();
   </script>
 </body>
 </html>
