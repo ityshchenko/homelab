@@ -1,0 +1,71 @@
+# Blueprint: access control for the SMB server (apps/samba).
+#
+# SMB clients authenticate with NTLM, which needs NT hashes that Authentik does not
+# expose, so Samba cannot check Authentik passwords directly. Instead:
+#   - Membership in `smb-users` decides who gets an SMB account.
+#   - Each member creates an Authentik App password with identifier `smb-<username>`
+#     (User settings -> Tokens and App passwords) and uses it as the SMB password.
+#   - The samba pod's `authentik-sync` sidecar reads the members and their app
+#     passwords through the API as the `smb-sync` service account, then adds,
+#     updates or removes Samba users. Runbook: docs/AUTH.md "SMB".
+#
+# The service account's API token comes from the SOPS secret `smb-sync-token`
+# (smb-sync-secret.enc.yaml), exposed to the server and worker as SMB_SYNC_TOKEN
+# (bootstrap/apps/platform-authentik.yaml global.env). The same value is in
+# apps/samba/secret.enc.yaml, which the sidecar uses.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprint-smb
+  namespace: authentik
+data:
+  smb.yaml: |
+    version: 1
+    metadata:
+      name: homelab-smb
+    entries:
+      # Members get an SMB account. Membership is managed in the Authentik UI.
+      - model: authentik_core.group
+        id: smb-users-group
+        state: present
+        identifiers:
+          name: smb-users
+        attrs:
+          is_superuser: false
+
+      # Read-only access for the sync: list users, list tokens, read app-password keys.
+      - model: authentik_rbac.role
+        id: smb-sync-role
+        state: present
+        identifiers:
+          name: smb-sync
+        attrs:
+          permissions:
+            - authentik_core.view_user
+            - authentik_core.view_group
+            - authentik_core.view_token
+            - authentik_core.view_token_key
+
+      - model: authentik_core.user
+        id: smb-sync-user
+        state: present
+        identifiers:
+          username: smb-sync
+        attrs:
+          name: SMB sync (service account)
+          type: service_account
+          path: goauthentik.io/service-accounts
+          is_active: true
+          roles:
+            - !KeyOf smb-sync-role
+
+      - model: authentik_core.token
+        state: present
+        identifiers:
+          identifier: smb-sync-api
+        attrs:
+          user: !KeyOf smb-sync-user
+          intent: api
+          expiring: false
+          key: !Env SMB_SYNC_TOKEN
+          description: API token for the samba authentik-sync sidecar (apps/samba)

@@ -22,4 +22,5 @@ resources:
   - app-zigbee2mqtt.yaml
   - app-qbittorrent.yaml
   - app-jellyfin.yaml
+  - app-samba.yaml
   - app-dashboard.yaml

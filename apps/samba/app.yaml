@@ -1,0 +1,393 @@
+---
+# SMB file server for /mnt/storage, replacing the hand-configured host smbd.
+#
+# Network: hostNetwork on nuc-01, smbd bound to eno2 (192.168.2.65, VLAN 2) only.
+# Users: the authentik-sync sidecar turns members of the Authentik group `smb-users`
+# and their `smb-<username>` app passwords into Samba accounts. See
+# platform/authentik/blueprint-smb.yaml and docs/AUTH.md "SMB".
+#
+# Ownership on disk:
+#   downloads    force user/group 1000:100, the same as qBittorrent and Jellyfin
+#   media/general  the user's own UID, group `users` (100), setgid dirs
+#   timemachine  per-user subdir <user>/, mode 0700
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: samba-scripts
+  namespace: home-apps
+data:
+  # Container entrypoint: start the user applier, then the image's normal init + runit.
+  start.sh: |
+    #!/bin/sh
+    /scripts/apply-users.sh &
+    exec /container/scripts/entrypoint.sh runsvdir -P /container/config/runit
+
+  # Applies /state/users.tsv (written by the sidecar) to /etc/passwd, /etc/group and
+  # the Samba passdb. Runs in the samba container so smbd sees the same accounts.
+  # Both live in the container filesystem, so a pod restart starts clean and the
+  # next pass recreates them.
+  apply-users.sh: |
+    #!/bin/sh
+    STATE=/state/users.tsv
+    APPLIED=/tmp/smb-applied   # sha256 of the key last set per user (not /run: init wipes it)
+    HEARTBEAT=/tmp/apply-heartbeat
+    TAB="$(printf '\t')"
+    mkdir -p "$APPLIED"
+
+    # Wait for the image's init (smb.conf, base accounts) before touching anything.
+    while [ ! -f /.initialized ]; do sleep 1; done
+
+    # Owner for the force-user `downloads` share (uid 1000, group users).
+    grep -q '^smbfiles:' /etc/passwd ||
+      echo 'smbfiles:x:1000:100:SMB downloads owner:/nonexistent:/sbin/nologin' >> /etc/passwd
+
+    apply() {
+      [ -f "$STATE" ] || return 0
+      want=" "
+      while IFS="$TAB" read -r name uid key; do
+        case "$name" in ''|smbfiles|root|*[!a-z0-9._-]*) echo ">> SYNC: skipping invalid user '$name'"; continue ;; esac
+        case "$uid" in ''|*[!0-9]*) echo ">> SYNC: skipping $name, bad uid '$uid'"; continue ;; esac
+        [ -n "$key" ] || continue
+        want="$want$name "
+        if ! grep -q "^$name:" /etc/passwd; then
+          # Written directly: busybox adduser refuses a uid that is already in use
+          # (uid 1000 also belongs to smbfiles).
+          # smbd rejects logins (NT_STATUS_LOGON_FAILURE) for users with no
+          # /etc/shadow entry, so add a locked one ("!": no unix login).
+          grep -q "^$name:" /etc/group || echo "$name:x:$uid:" >> /etc/group
+          echo "$name:x:$uid:$uid:Authentik user $name:/nonexistent:/sbin/nologin" >> /etc/passwd
+          grep -q "^$name:" /etc/shadow ||
+            echo "$name:!:$(( $(date +%s) / 86400 )):0:99999:7:::" >> /etc/shadow
+          addgroup "$name" users
+          echo ">> SYNC: created account $name (uid $uid)"
+        elif [ "$(grep "^$name:" /etc/passwd | cut -d: -f3)" != "$uid" ]; then
+          echo ">> SYNC: WARNING uid of $name changed to $uid; restart the pod to apply"
+        fi
+        sum=$(printf '%s' "$key" | sha256sum | cut -d' ' -f1)
+        if [ "$(cat "$APPLIED/$name" 2>/dev/null)" != "$sum" ]; then
+          if printf '%s\n%s\n' "$key" "$key" | smbpasswd -s -a "$name" >/dev/null &&
+             smbpasswd -e "$name" >/dev/null; then
+            echo "$sum" > "$APPLIED/$name"
+            echo ">> SYNC: password set for $name"
+          else
+            echo ">> SYNC: ERROR setting password for $name"
+          fi
+        fi
+      done < "$STATE"
+      for name in $(pdbedit -L 2>/dev/null | cut -d: -f1); do
+        case "$want" in
+          *" $name "*) ;;
+          *) smbpasswd -x "$name" >/dev/null && rm -f "$APPLIED/$name" &&
+               echo ">> SYNC: removed $name (no longer in smb-users or no valid app password)" ;;
+        esac
+      done
+    }
+
+    while true; do
+      apply
+      touch "$HEARTBEAT"
+      sleep 15
+    done
+
+  # Sidecar: reads Authentik and writes the desired accounts to /state/users.tsv
+  # (name<TAB>uid<TAB>app-password key). It only overwrites the file after a fully
+  # successful pass, so an Authentik outage keeps the current accounts.
+  sync.py: |
+    import datetime, json, os, re, sys, time, urllib.parse, urllib.request
+
+    API = os.environ["AUTHENTIK_URL"].rstrip("/") + "/api/v3"
+    TOKEN = os.environ["AUTHENTIK_TOKEN"]
+    GROUP = os.environ.get("SMB_GROUP", "smb-users")
+    PREFIX = os.environ.get("TOKEN_PREFIX", "smb-")
+    UID_BASE = int(os.environ.get("UID_BASE", "2000"))  # Authentik LDAP outpost default
+    INTERVAL = int(os.environ.get("INTERVAL", "60"))
+    REFRESH = int(os.environ.get("KEY_REFRESH", "86400"))
+    STATE = "/state/users.tsv"
+    NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,31}$")
+
+    def log(msg):
+        print(f"{datetime.datetime.now().isoformat(timespec='seconds')} {msg}", flush=True)
+
+    def get(path, **params):
+        url = API + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        req = urllib.request.Request(
+            url, headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.load(resp)
+
+    def paged(path, **params):
+        page = 1
+        while True:
+            data = get(path, page=page, page_size=100, **params)
+            yield from data["results"]
+            if not data["pagination"].get("next"):
+                return
+            page += 1
+
+    # Key cache: token pk -> (expires, key, fetched_at). Every view_key call is logged
+    # as a "secret_view" event in Authentik, so keys are fetched only when a token is
+    # new, changed or the cache entry is older than KEY_REFRESH.
+    cache = {}
+    last_notes = None
+
+    def sync_once():
+        global last_notes
+        now = datetime.datetime.now(datetime.timezone.utc)
+        rows, notes = [], []
+        for user in paged("/core/users/", groups_by_name=GROUP, is_active="true"):
+            name = user["username"].lower()
+            if not NAME_RE.match(name) or user.get("type") not in ("internal", "external"):
+                notes.append(f"skip {user['username']!r}: unsupported username or user type")
+                continue
+            identifier = PREFIX + user["username"]
+            # user__username: the identifier is global, so make sure the token is
+            # really owned by this user (otherwise anyone could mint `smb-<other>`).
+            tokens = [
+                t for t in paged(
+                    "/core/tokens/", identifier=identifier, intent="app_password",
+                    user__username=user["username"],
+                )
+                if t["user"] == user["pk"]
+            ]
+            token = tokens[0] if tokens else None
+            if token and token.get("expiring") and token.get("expires"):
+                if datetime.datetime.fromisoformat(token["expires"]) <= now:
+                    notes.append(f"{name}: app password {identifier} expired")
+                    token = None
+            if not token:
+                continue
+            hit = cache.get(token["pk"])
+            if hit and hit[0] == token.get("expires") and time.time() - hit[2] < REFRESH:
+                key = hit[1]
+            else:
+                key = get(f"/core/tokens/{urllib.parse.quote(identifier)}/view_key/")["key"]
+                cache[token["pk"]] = (token.get("expires"), key, time.time())
+            if "\t" in key or "\n" in key:
+                notes.append(f"{name}: unusable key characters, skipping")
+                continue
+            try:
+                uid = int(user.get("attributes", {}).get("smb_uid", UID_BASE + user["pk"]))
+            except (TypeError, ValueError):
+                notes.append(f"{name}: invalid smb_uid attribute, skipping")
+                continue
+            if not 1000 <= uid < 60000:
+                notes.append(f"{name}: uid {uid} out of range, skipping")
+                continue
+            rows.append(f"{name}\t{uid}\t{key}\n")
+        if notes != last_notes:  # log skips once, not on every pass
+            for note in notes:
+                log(note)
+            last_notes = notes
+        content = "".join(sorted(rows))
+        try:
+            with open(STATE, encoding="utf-8") as f:
+                if f.read() == content:
+                    return
+        except FileNotFoundError:
+            pass
+        tmp = STATE + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp, STATE)
+        log("accounts: " + (", ".join(r.split("\t", 1)[0] for r in sorted(rows)) or "(none)"))
+
+    while True:
+        try:
+            sync_once()
+        except Exception as err:  # keep the last good state on any error
+            log(f"sync failed: {err!r}")
+        time.sleep(INTERVAL)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: samba
+  namespace: home-apps
+  labels:
+    app: samba
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: samba
+  template:
+    metadata:
+      labels:
+        app: samba
+    spec:
+      # Pin to the NUC: needs eno2 and the /mnt/storage hostPath.
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
+      # Host network: smbd binds to the eno2 address, and avahi (Finder/Time Machine
+      # discovery) and wsdd2 (Windows discovery) need multicast on the real LAN.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: samba
+          image: ghcr.io/servercontainers/samba:a3.24.4-s4.23.8-r0
+          command: ["/bin/sh", "/scripts/start.sh"]
+          env:
+            - name: TZ
+              value: Etc/UTC
+            - name: NETBIOS_DISABLE
+              value: "1"
+            # No guest fallback: a removed or unknown user gets a login failure.
+            - name: SAMBA_CONF_MAP_TO_GUEST
+              value: Never
+            - name: AVAHI_INTERFACES
+              value: eno2
+            - name: WSDD2_PARAMETERS
+              value: "-i eno2"
+            # Global settings appended after the image defaults (later lines win).
+            # fruit:metadata = netatalk keeps the format the host smbd used, so
+            # existing Finder metadata stays readable.
+            - name: SAMBA_GLOBAL_STANZA
+              value: >-
+                interfaces = 192.168.2.65 127.0.0.1;
+                bind interfaces only = yes;
+                smb ports = 445;
+                server min protocol = SMB2_10;
+                fruit:metadata = netatalk;
+                wide links = no;
+                follow symlinks = no;
+                usershare max shares = 0
+            - name: SAMBA_VOLUME_CONFIG_downloads
+              value: >-
+                [downloads];
+                path = /shares/downloads;
+                valid users = @users;
+                guest ok = no;
+                read only = no;
+                browseable = yes;
+                force user = smbfiles;
+                force group = users;
+                create mask = 0664;
+                directory mask = 2775;
+                force directory mode = 2000
+            - name: SAMBA_VOLUME_CONFIG_media
+              value: >-
+                [media];
+                path = /shares/media;
+                valid users = @users;
+                guest ok = no;
+                read only = no;
+                browseable = yes;
+                force group = users;
+                create mask = 0664;
+                directory mask = 2775;
+                force directory mode = 2000
+            - name: SAMBA_VOLUME_CONFIG_general
+              value: >-
+                [general];
+                path = /shares/general;
+                valid users = @users;
+                guest ok = no;
+                read only = no;
+                browseable = yes;
+                force group = users;
+                create mask = 0664;
+                directory mask = 2775;
+                force directory mode = 2000
+            # Per-user subdir created on first connect (mode 0700, owner <user>:<user>).
+            - name: SAMBA_VOLUME_CONFIG_timemachine
+              value: >-
+                [timemachine];
+                path = /shares/timemachine/%U;
+                valid users = @users;
+                guest ok = no;
+                read only = no;
+                browseable = yes;
+                fruit:time machine = yes;
+                fruit:time machine max size = 400G
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          livenessProbe:
+            exec:
+              # runit services up (image healthcheck) and the user applier still looping.
+              command:
+                - /bin/sh
+                - -c
+                - /container/scripts/docker-healthcheck.sh && [ -n "$(find /tmp/apply-heartbeat -mmin -2)" ]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: state
+              mountPath: /state
+              readOnly: true
+            - name: downloads
+              mountPath: /shares/downloads
+            - name: media
+              mountPath: /shares/media
+            - name: general
+              mountPath: /shares/general
+            - name: timemachine
+              mountPath: /shares/timemachine
+        - name: authentik-sync
+          image: python:3.13-alpine
+          command: ["python3", "-u", "/scripts/sync.py"]
+          env:
+            - name: AUTHENTIK_URL
+              value: http://authentik-server.authentik.svc.cluster.local
+            - name: AUTHENTIK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: samba-authentik-token
+                  key: token
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: state
+              mountPath: /state
+      volumes:
+        - name: scripts
+          configMap:
+            name: samba-scripts
+            defaultMode: 0755
+        # Desired accounts incl. app-password keys: memory-backed, never on disk.
+        - name: state
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: downloads
+          hostPath:
+            path: /mnt/storage/downloads
+            type: Directory
+        - name: media
+          hostPath:
+            path: /mnt/storage/media
+            type: Directory
+        - name: general
+          hostPath:
+            path: /mnt/storage/general
+            type: Directory
+        - name: timemachine
+          hostPath:
+            path: /mnt/storage/timemachine
+            type: Directory

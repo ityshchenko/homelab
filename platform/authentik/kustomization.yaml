@@ -11,12 +11,15 @@ resources:
   - blueprint-passkey-first.yaml
   - blueprint-jellyfin.yaml
   - blueprint-grafana.yaml
+  - blueprint-smb.yaml
   - ldap-outpost.yaml
 
 # secret_key + DB password, SOPS-encrypted; KSOPS decrypts at build time.
 # ldap-outpost-token: API token for the LDAP outpost pod.
+# smb-sync-token: API token for the smb-sync service account (blueprint-smb.yaml).
 generators:
   - secret-generator.yaml
   - ldap-outpost-secret-generator.yaml
   - jellyfin-oidc-secret-generator.yaml
   - grafana-oidc-secret-generator.yaml
+  - smb-sync-secret-generator.yaml
