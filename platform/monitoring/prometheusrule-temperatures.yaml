@@ -14,12 +14,15 @@
 # Alerts are evaluated by Prometheus and shown in Alertmanager/Grafana. The
 # Alertmanager receiver is still "null" (no notifications) until one is set up.
 #
-# Discovered by the chart's default ruleSelector ({} = all PrometheusRules).
+# Selected by the Prometheus ruleSelector (release=kube-prometheus-stack label).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: homelab-temperatures
   namespace: monitoring
+  labels:
+    # Prometheus ruleSelector is matchLabels release=kube-prometheus-stack.
+    release: kube-prometheus-stack
 spec:
   groups:
     - name: homelab-temperatures
