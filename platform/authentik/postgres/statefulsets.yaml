@@ -33,12 +33,11 @@ spec:
           image: docker.io/library/postgres:17.11-trixie
           command: ["/bin/bash", "/entrypoint/entrypoint.sh"]
           env:
-            # Staging: standby of the current (Bitnami) primary. Its ClusterIP is used
-            # because the Bitnami pod has no hostPort. Flip to DB_ROLE=primary at cutover.
+            # Primary since cutover (step 2). Data dir has ALLOW_PRIMARY, so it starts writable.
             - name: DB_ROLE
-              value: standby
+              value: primary
             - name: PRIMARY_HOST
-              value: "10.43.207.23" # authentik-postgresql ClusterIP (legacy primary); verify before use
+              value: "" # unused while primary
             - name: PEER_HOST
               value: "192.168.88.7" # nuc-01; fence check only, see entrypoint.yaml
             - name: PGDATA
