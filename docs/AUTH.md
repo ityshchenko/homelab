@@ -213,9 +213,12 @@ an Authentik **app password** is the SMB password.
    `2000 + pk`, the same as the LDAP outpost's uidNumber. `tihon` → `1000` and
    `maria` → `1001` match the old host accounts.
 3. User: Authentik → User settings → Tokens and App passwords → Create App password,
-   identifier `smb-<username>`. Copy the key; that's the SMB password. App passwords
-   may expire (user attribute `goauthentik.io/user/token-expires`). When one expires,
-   SMB access stops until the user creates a new one.
+   identifier `smb-<username>`, with an expiry of up to 365 days (set once on the
+   group: attribute `goauthentik.io/user/token-maximum-lifetime: days=365` in
+   `blueprint-smb.yaml`; the tenant default is only 1 day). Copy the key; that's the SMB
+   password. Use **Create App password**, not "Create Token": the sync ignores API
+   tokens. When the app password expires, SMB access stops until the user creates a
+   new one.
 4. Connect: `smb://192.168.2.65/<share>` (Finder ⌘K) with the Authentik username and
    the app-password key.
 
