@@ -50,7 +50,7 @@ spec:
               resources:
                 requests:
                   cpu: 100m
-                  memory: 512Mi
+                  memory: 768Mi  # live ~660Mi
                 limits:
                   memory: 2Gi
               storageSpec:
@@ -62,6 +62,10 @@ spec:
                         storage: 10Gi
           alertmanager:
             alertmanagerSpec:
+              # Live ~25Mi (operator default was 200Mi).
+              resources:
+                requests:
+                  memory: 64Mi
               nodeSelector:
                 kubernetes.io/hostname: rpi5
               # Full alertmanager.yaml (Telegram receiver) from the SOPS secret in
@@ -74,7 +78,28 @@ spec:
                     resources:
                       requests:
                         storage: 2Gi
+          # Small exporters/operator: all were BestEffort. Live working sets in comments.
+          prometheusOperator:
+            resources:
+              requests:
+                memory: 64Mi    # live ~27Mi
+          kube-state-metrics:
+            resources:
+              requests:
+                memory: 64Mi    # live ~22Mi
+          prometheus-node-exporter:
+            resources:
+              requests:
+                memory: 32Mi    # live ~15Mi
           grafana:
+            # Live ~355Mi main container, ~80Mi per sidecar (was BestEffort).
+            resources:
+              requests:
+                memory: 384Mi
+            sidecar:
+              resources:
+                requests:
+                  memory: 128Mi
             # Admin password from the SOPS secret (path source below).
             admin:
               existingSecret: grafana-admin

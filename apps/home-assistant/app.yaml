@@ -209,7 +209,7 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 512Mi   # live ~470Mi; was 256Mi (under-requested)
             limits:
               cpu: 2000m
               memory: 2048Mi

@@ -97,7 +97,7 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 128Mi   # live ~75Mi; was 256Mi (over-requested on rpi5)
             limits:
               cpu: 1000m
               memory: 1024Mi

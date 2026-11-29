@@ -44,11 +44,20 @@ spec:
             delete_request_store: filesystem
         singleBinary:
           replicas: 1
+          # Live ~60Mi (headroom for the index and compactor). Was BestEffort.
+          resources:
+            requests:
+              memory: 256Mi
           nodeSelector:
             kubernetes.io/hostname: nuc-01
           persistence:
             enabled: true
             size: 10Gi
+        # Rules sidecar (loki-sc-rules), live ~70Mi.
+        sidecar:
+          resources:
+            requests:
+              memory: 128Mi
         # Everything not used in single-binary mode is switched off.
         backend:
           replicas: 0

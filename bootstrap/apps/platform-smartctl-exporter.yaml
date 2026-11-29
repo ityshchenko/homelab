@@ -32,6 +32,10 @@ spec:
             release: kube-prometheus-stack
         nodeSelector:
           kubernetes.io/hostname: nuc-01
+        # Live ~9Mi (was BestEffort).
+        resources:
+          requests:
+            memory: 32Mi
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
