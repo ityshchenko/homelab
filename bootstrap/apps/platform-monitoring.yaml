@@ -1,6 +1,9 @@
 # Monitoring — kube-prometheus-stack (Prometheus + Grafana + Alertmanager +
 # node-exporter + kube-state-metrics) via Helm, as an Argo CD Application.
-# Grafana is exposed behind authentik forward-auth. sync-wave 1 (after authentik).
+# Grafana logs in through Authentik OIDC natively (generic_oauth, client in
+# platform/authentik/blueprint-grafana.yaml). No Traefik forward-auth middleware.
+# The local grafana-admin login stays as break-glass (/login?disableAutoLogin=true).
+# sync-wave 1 (after authentik).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -60,15 +63,42 @@ spec:
               existingClaim: grafana-data-v2
             nodeSelector:
               kubernetes.io/hostname: rpi5
+            # Authentik OIDC client (SOPS secret grafana-oidc-secret, monitoring ns).
+            envValueFrom:
+              GF_AUTH_GENERIC_OAUTH_CLIENT_ID:
+                secretKeyRef:
+                  name: grafana-oidc-secret
+                  key: clientId
+              GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+                secretKeyRef:
+                  name: grafana-oidc-secret
+                  key: clientSecret
+            "grafana.ini":
+              server:
+                root_url: https://grafana-homelab.example.com
+              auth:
+                # Skip the Grafana login page; the Authentik button is the only
+                # normal entry point. Break-glass: /login?disableAutoLogin=true.
+                oauth_auto_login: true
+              auth.generic_oauth:
+                enabled: true
+                name: Authentik
+                allow_sign_up: true
+                scopes: openid email profile groups
+                auth_url: https://auth-homelab.example.com/application/o/authorize/
+                token_url: https://auth-homelab.example.com/application/o/token/
+                api_url: https://auth-homelab.example.com/application/o/userinfo/
+                use_pkce: true
+                # Authentik `groups` claim -> Grafana role. Only grafana-users /
+                # grafana-admins can log in at all (access policy in the blueprint).
+                role_attribute_path: "contains(groups[*], 'grafana-admins') && 'Admin' || 'Viewer'"
+                role_attribute_strict: true
+                signout_redirect_url: https://auth-homelab.example.com/application/o/grafana/end-session/
             ingress:
               enabled: true
               ingressClassName: traefik
               annotations:
                 cert-manager.io/cluster-issuer: letsencrypt-prod
-                # Gate Grafana behind authentik SSO at the edge. Middleware lives
-                # in the monitoring namespace (see platform/monitoring) to avoid a
-                # cross-namespace reference.
-                traefik.ingress.kubernetes.io/router.middlewares: monitoring-authentik-forward-auth@kubernetescrd
               hosts:
                 - grafana-homelab.example.com
               tls:

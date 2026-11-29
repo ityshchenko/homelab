@@ -97,6 +97,24 @@ all authenticated users can reach all apps).
 | qBittorrent    | yes           | yes          | Single-user admin tool; forward-auth is simplest. |
 | Zigbee2MQTT    | no            | yes          | Forward-auth is the only gate — do not remove it. |
 | Home Assistant | OIDC only     | **no**       | Authentik is the only login (`hass-oidc-auth`, public PKCE client). Local HA logins are disabled. Access limited to `homeassistant-users` / `homeassistant-admins`. See the Home Assistant section. |
+| Grafana        | yes (OIDC)    | **no**       | Native `generic_oauth` against Authentik, confidential client. Access limited to `grafana-users` / `grafana-admins`; `grafana-admins` → Admin role. Local `grafana-admin` login is break-glass only (`/login?disableAutoLogin=true`). See the Grafana section. |
+
+## Grafana SSO configuration
+
+- Blueprint: `platform/authentik/blueprint-grafana.yaml` (provider `homelab-grafana-oidc`,
+  application slug `grafana`, groups `grafana-users` / `grafana-admins`, access policy
+  `homelab-grafana-access`).
+- Client credentials: SOPS secret `grafana-oidc-secret`, present in both namespaces
+  (`platform/authentik/grafana-oidc-secret.enc.yaml` → `authentik` for the blueprint's `!Env`;
+  `platform/monitoring/grafana-oidc-secret.enc.yaml` → `monitoring` for Grafana). Both files
+  must hold the same values; re-encrypt both if you rotate them.
+- Grafana config: `grafana.ini` / `envValueFrom` in `bootstrap/apps/platform-monitoring.yaml`.
+  The Traefik forward-auth middleware was removed from the Grafana ingress.
+- Redirect URI: `https://grafana-homelab.example.com/login/generic_oauth`.
+- Group membership is **not** owned by the blueprint; add users to `grafana-users` or
+  `grafana-admins` in the Authentik UI.
+- After SSO is verified, the Cloudflare Access app for `grafana-` can be removed (see the
+  Cloudflare cleanup steps below).
 
 ## Jellyfin SSO configuration
 
