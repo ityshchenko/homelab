@@ -39,6 +39,8 @@ spec:
                         storage: 10Gi
           alertmanager:
             alertmanagerSpec:
+              nodeSelector:
+                kubernetes.io/hostname: rpi5
               storage:
                 volumeClaimTemplate:
                   spec:
@@ -52,9 +54,12 @@ spec:
               existingSecret: grafana-admin
               userKey: admin-user
               passwordKey: admin-password
+            # Data lives on rpi5 (PVC defined in platform/monitoring/grafana-pvc.yaml).
             persistence:
               enabled: true
-              size: 2Gi
+              existingClaim: grafana-data-v2
+            nodeSelector:
+              kubernetes.io/hostname: rpi5
             ingress:
               enabled: true
               ingressClassName: traefik

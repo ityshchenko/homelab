@@ -73,3 +73,53 @@ spec:
               hostPath:
                 path: /var/lib/rancher/k3s/storage
                 type: Directory
+---
+# Same B2 repo, for PV data that lives on rpi5 (z2m, mosquitto, grafana,
+# alertmanager). Backup only: the nuc-01 job above runs `forget --prune` for every
+# host's snapshots (default grouping is per host+paths), so retention still applies.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: restic-backup-rpi5
+  namespace: home-apps
+spec:
+  schedule: "45 2 * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: restic-backup-rpi5
+        spec:
+          restartPolicy: OnFailure
+          nodeSelector:
+            kubernetes.io/hostname: rpi5
+          containers:
+            - name: restic
+              image: restic/restic:0.18.2
+              envFrom:
+                - secretRef:
+                    name: restic-secret
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -e
+                  restic cat config >/dev/null 2>&1 || restic init
+                  echo "Backing up rpi5 PV data to B2..."
+                  # Wait out the nuc-01 job's exclusive prune lock if still running.
+                  restic backup /pvdata --retry-lock 15m \
+                    --host rpi5 --tag pvdata --tag rpi5
+                  restic snapshots --compact --host rpi5
+              volumeMounts:
+                - name: pvdata
+                  mountPath: /pvdata
+                  readOnly: true
+          volumes:
+            - name: pvdata
+              hostPath:
+                path: /var/lib/rancher/k3s/storage
+                type: Directory

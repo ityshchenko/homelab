@@ -18,7 +18,7 @@ data:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: mosquitto-data
+  name: mosquitto-data-v2
   namespace: home-apps
 spec:
   accessModes:
@@ -46,6 +46,9 @@ spec:
       labels:
         app: mosquitto
     spec:
+      # Pinned to rpi5: its local-path volume lives there (migrated from nuc-01).
+      nodeSelector:
+        kubernetes.io/hostname: rpi5
       initContainers:
         - name: init-permissions
           image: busybox:latest
@@ -111,7 +114,7 @@ spec:
             defaultMode: 0644
         - name: data
           persistentVolumeClaim:
-            claimName: mosquitto-data
+            claimName: mosquitto-data-v2
         - name: auth
           emptyDir: {}
         - name: creds
