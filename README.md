@@ -51,7 +51,7 @@ works standalone) wrapped by an Argo CD `Application`.
 | `qbittorrent-homelab.example.com`   | qBittorrent    | Authentik forward-auth¹   |
 | `z2m-homelab.example.com`           | Zigbee2MQTT    | Authentik forward-auth¹   |
 | `auth-homelab.example.com`          | Authentik      | (the IdP itself)          |
-| `grafana-homelab.example.com`       | Grafana        | Authentik forward-auth¹   |
+| `grafana-homelab.example.com`       | Grafana        | Authentik OIDC SSO        |
 | `homelab.example.com`               | Dashboard (links to all of the above) | Authentik forward-auth¹ |
 
 ¹ Authentik SSO — see [docs/AUTH.md](docs/AUTH.md).
