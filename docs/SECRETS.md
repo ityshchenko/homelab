@@ -5,18 +5,53 @@ Secrets are committed to this repo **encrypted** with
 key. Encrypted files are named `*.enc.yaml` and live next to the manifests that
 consume them. Argo CD decrypts them at sync time via the KSOPS plugin.
 
-## The age key
+## The age keys
 
-- **Private key** (never committed): `~/.config/sops/age/keys.txt` on the admin
-  workstation, and mirrored in-cluster as the `sops-age` secret in the `argocd`
-  namespace so Argo/KSOPS can decrypt.
-- **Public recipient** (safe to commit): recorded in [`.sops.yaml`](../.sops.yaml) —
-  `age1h308cwuv92g72wuve4k8l6fclk8q3s733t4hxfuqykn2elsr4sxqz04g2h`.
+Every `*.enc.yaml` is encrypted to **three recipients** (listed in
+[`.sops.yaml`](../.sops.yaml)); **any one** private key can decrypt:
 
-> **Back up the private key.** If `keys.txt` is lost, every `*.enc.yaml` becomes
-> unrecoverable. Store a copy in a password manager / offline. To rotate, add a
-> second `age:` recipient in `.sops.yaml`, run `sops updatekeys` on each file,
-> then remove the old recipient.
+| Recipient | Private key lives in | Role |
+| --- | --- | --- |
+| `age1h308cwuv…` (software) | in-cluster `sops-age` secret (`argocd` ns) | Argo CD / KSOPS; rotatable |
+| `age1se1q26vq8pf…` (Secure Enclave) | the admin Mac's Secure Enclave, Touch ID | daily driver |
+| `age1yubikey1qgmecct…` (YubiKey, serial REDACTED-YUBIKEY-SERIAL, PIV slot 1) | the YubiKey, PIN once + touch | backup / recovery |
+
+Only **decrypting** needs the hardware/private key. **Encrypting** (and
+`sops edit`, `updatekeys`) uses just the public recipients, but needs the plugin
+binaries on `PATH`.
+
+### Workstation setup (macOS, Nix)
+
+```bash
+nix profile add nixpkgs#age-plugin-se nixpkgs#age-plugin-yubikey
+age-plugin-se keygen --access-control=any-biometry -o ~/.config/sops/age/se-key.txt
+age-plugin-yubikey --generate --pin-policy once --touch-policy cached --name sops-homelab
+```
+
+Append the `AGE-PLUGIN-SE-1…` and `AGE-PLUGIN-YUBIKEY-1…` identity stubs to
+`~/.config/sops/age/keys.txt` (they are handles, not secrets). Then:
+
+```bash
+export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt   # macOS sops does not read ~/.config by default
+export LANG=en_US.UTF-8                                # see gotcha below
+```
+
+Gotchas:
+- On macOS sops defaults to `~/Library/Application Support/sops/age/keys.txt`,
+  so set `SOPS_AGE_KEY_FILE` as above.
+- `age-plugin-yubikey` panics in `locale_config` on a region-override locale
+  such as `en_US@rg=uazzzz`; setting `LANG=en_US.UTF-8` avoids it. sops spawns
+  the plugin, so this must be in the shell environment.
+- Nix `ykman` currently aborts (`ffi_trampoline_table_alloc_block`, libffi
+  closures broken on macOS 27). It is not needed: the plugin talks to the card
+  directly.
+
+> **Software key: cluster-only.** Keep the `AGE-SECRET-KEY` only in the
+> `sops-age` secret. Rotate: generate a new age key, add it as a recipient in
+> `.sops.yaml`, run `sops updatekeys -y` on each `*.enc.yaml` (decrypt with Touch
+> ID), replace `sops-age`, then remove the old recipient and re-run `updatekeys`.
+> The Secure Enclave key is machine-bound; if the Mac is lost, recover with the
+> YubiKey (note its PIN/PUK in the password manager).
 
 ## `.sops.yaml` rules
 
