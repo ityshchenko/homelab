@@ -11,6 +11,7 @@ resources:
   - infra-cert-manager.yaml
   - infra-cloudflared.yaml
   - platform-authentik.yaml
+  - platform-authentik-postgres.yaml
   - platform-monitoring.yaml
   - platform-loki.yaml
   - platform-alloy.yaml

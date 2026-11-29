@@ -1,0 +1,18 @@
+# Staged (not yet in platform/authentik/kustomization.yaml).
+# pg_hba for the self-managed Authentik Postgres. Note: `all` does NOT match
+# replication connections, so replication needs its own explicit rules.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-pg-hba
+  namespace: authentik
+data:
+  pg_hba.conf: |
+    local   all          all                        scram-sha-256
+    host    all          all   127.0.0.1/32         scram-sha-256
+    host    all          all   ::1/128              scram-sha-256
+    host    all          all   10.42.0.0/16         scram-sha-256
+    host    all          all   192.168.88.0/24      scram-sha-256
+    host    replication  authentik  10.42.0.0/16    scram-sha-256
+    host    replication  authentik  192.168.88.0/24 scram-sha-256
+    local   replication  all                        scram-sha-256

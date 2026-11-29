@@ -1,0 +1,70 @@
+# Staged. Entrypoint for authentik-pg-rpi5 / authentik-pg-nuc. See FAILOVER.md.
+#
+# Decision order on every start:
+#   1. standby.signal present            -> run as standby (streams from PRIMARY_HOST)
+#   2. ALLOW_PRIMARY marker present      -> run as primary
+#   3. data dir empty + DB_ROLE=primary  -> initdb, write ALLOW_PRIMARY, run as primary
+#   4. data dir empty + DB_ROLE=standby  -> pg_basebackup from PRIMARY_HOST, run as standby
+#   5. otherwise                         -> FENCED: sleep, do not start a writable server.
+# Rule 5 stops a node that was primary before an outage from coming back as a second
+# writer after the other node was promoted. The operator clears the fence by
+# promoting (FAILOVER.md) and creating ALLOW_PRIMARY.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-pg-entrypoint
+  namespace: authentik
+data:
+  entrypoint.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    PGDATA="${PGDATA:-/var/lib/postgresql/data/pgdata}"
+    DATA_ROOT="$(dirname "$PGDATA")"
+    log() { echo "[pg-entrypoint] $*"; }
+
+    mkdir -p "$PGDATA"
+    chown postgres:postgres "$DATA_ROOT" "$PGDATA"
+    chmod 0700 "$PGDATA"
+
+    if [ ! -s "$PGDATA/PG_VERSION" ]; then
+      if [ "${DB_ROLE}" = "standby" ]; then
+        log "empty data dir: pg_basebackup from ${PRIMARY_HOST}"
+        umask 077
+        echo "${PRIMARY_HOST}:5432:*:authentik:${POSTGRES_PASSWORD}" > /tmp/pgpass
+        chown postgres /tmp/pgpass
+        gosu postgres env PGPASSFILE=/tmp/pgpass pg_basebackup \
+          -h "${PRIMARY_HOST}" -p 5432 -U authentik -D "$PGDATA" -X stream -R -P
+        rm -f /tmp/pgpass
+      else
+        log "empty data dir: first primary, will initdb"
+        touch "$DATA_ROOT/ALLOW_PRIMARY"
+        chown postgres "$DATA_ROOT/ALLOW_PRIMARY"
+      fi
+    fi
+
+    # Peer check: a stale ALLOW_PRIMARY must not win if the other node was promoted
+    # while this one was down. If the peer answers as a writable primary, fence.
+    # If the peer is unreachable this check can't see it, so it proceeds (partition risk,
+    # see FAILOVER.md).
+    if [ -f "$DATA_ROOT/ALLOW_PRIMARY" ] && [ -n "${PEER_HOST:-}" ]; then
+      if PGPASSWORD="$POSTGRES_PASSWORD" timeout 5 psql -h "$PEER_HOST" -p 5432 \
+           -U authentik -d authentik -Atc 'select not pg_is_in_recovery()' 2>/dev/null \
+           | grep -qx t; then
+        log "FENCED: peer ${PEER_HOST} is already a writable primary; not starting as primary."
+        exec sleep infinity
+      fi
+    fi
+
+    if [ -f "$PGDATA/standby.signal" ]; then
+      log "mode: standby"
+    elif [ -f "$DATA_ROOT/ALLOW_PRIMARY" ]; then
+      log "mode: primary (ALLOW_PRIMARY present)"
+    else
+      log "FENCED: data exists but this node is not allowed to run as primary."
+      log "Promote per FAILOVER.md, or wipe the data dir and rebuild as standby."
+      exec sleep infinity
+    fi
+
+    exec docker-entrypoint.sh postgres \
+      -c hba_file=/etc/pg-hba/pg_hba.conf \
+      -c wal_keep_size=1GB
