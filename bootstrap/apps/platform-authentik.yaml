@@ -129,8 +129,16 @@ spec:
                 - hosts:
                     - auth-homelab.gooddev.space
                   secretName: auth-homelab-tls
+            # Idle ~720Mi on nuc-01 (was BestEffort).
+            resources:
+              requests:
+                memory: 768Mi
           worker:
             replicas: 1
+            # Idle ~285Mi on rpi5 (was BestEffort).
+            resources:
+              requests:
+                memory: 320Mi
             # Stateless background worker: prefer the rpi5, fall back to nuc-01.
             affinity:
               nodeAffinity:
