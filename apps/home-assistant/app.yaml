@@ -70,6 +70,14 @@ spec:
                 secretKeyRef:
                   name: mosquitto-users
                   key: homeassistant-password
+            # NUT read-only password for the `homeassistant` upsd user (step 6).
+            # optional: the pod must still start before ha-password is added to nut-users.
+            - name: NUT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nut-users
+                  key: ha-password
+                  optional: true
           command:
             - python3
             - -c
@@ -216,6 +224,40 @@ spec:
                           "unique_id": None, "version": 2,
                       })
                       print("Created MQTT config entry")
+                  entries_file.write_text(json.dumps(store, indent=2))
+
+              # 6. NUT config entry (BLUETTI via the nut Service, read-only upsd user `homeassistant`).
+              # Same reconcile rules as MQTT: created if missing, data refreshed on every start.
+              # Password comes from env NUT_PASSWORD (nut-users secret, key ha-password), never from git.
+              nut_password = os.environ.get("NUT_PASSWORD", "")
+              if not nut_password:
+                  print("NUT_PASSWORD not set; skipping NUT config entry")
+              elif not entries_file.exists():
+                  print("core.config_entries missing (first boot); NUT entry not written")
+              else:
+                  store = json.loads(entries_file.read_text())
+                  entries = store["data"]["entries"]
+                  now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                  nut_data = {"host": "nut.home-apps.svc.cluster.local", "port": 3493,
+                              "username": "homeassistant", "password": nut_password,
+                              "alias": "bluetti"}
+                  existing = [e for e in entries if e.get("domain") == "nut"]
+                  if existing:
+                      existing[0]["data"] = nut_data
+                      existing[0]["modified_at"] = now
+                      print("Refreshed NUT config entry")
+                  else:
+                      entries.append({
+                          "created_at": now, "modified_at": now,
+                          "data": nut_data, "options": {},
+                          "disabled_by": None, "discovery_keys": {},
+                          "domain": "nut", "entry_id": uuid.uuid4().hex.upper()[:26],
+                          "minor_version": 1, "pref_disable_new_entities": False,
+                          "pref_disable_polling": False, "source": "user",
+                          "subentries": [], "title": "BLUETTI AC200PL",
+                          "unique_id": None, "version": 1,
+                      })
+                      print("Created NUT config entry")
                   entries_file.write_text(json.dumps(store, indent=2))
           volumeMounts:
             - name: config

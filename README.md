@@ -85,6 +85,7 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - **Logging (Loki):** [docs/LOGGING.md](docs/LOGGING.md)
 - **Networking (eno1/eno2):** [docs/NETWORKING.md](docs/NETWORKING.md)
 - **Smart-home stack:** [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)
+- **UPS (BLUETTI via NUT) and alerts:** [docs/NUT.md](docs/NUT.md)
 
 ## Conventions
 
