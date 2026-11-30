@@ -23,3 +23,4 @@ resources:
   - app-samba.yaml
   - app-dashboard.yaml
   - app-nut.yaml
+  - app-nut-exporter.yaml
