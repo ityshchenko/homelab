@@ -102,19 +102,17 @@ kubectl get nodes,pods -A
 
 ## 3. Home Assistant → OneDrive
 
-`apps/home-assistant/backup-onedrive.yaml` syncs HA's `/config/backups` to
-OneDrive daily at 03:00 via rclone (`rclone-onedrive-config` secret, out-of-band).
-App-level convenience on top of the restic PV backup.
-
-The `rclone-onedrive-config` secret was created in `home-apps` on 2026-11-29. If it
-is ever lost, re-create it as described in [HOMEASSISTANT.md](HOMEASSISTANT.md).
+Offsite HA backups use Home Assistant's **native** OneDrive backup integration,
+configured in the HA UI (Settings → Devices & Services → OneDrive, then
+Settings → System → Backups). There is no repo manifest and no rclone CronJob. The
+former `backup-onedrive.yaml` CronJob was removed in commit `61f1b2e`.
 
 ## What is NOT backed up
 
 - `/mnt/storage/downloads` (media/torrents) — large and reproducible; excluded
   on purpose.
-- Secrets that live only out-of-band — `rclone-onedrive-config`. Re-create from
-  the documented steps if lost.
+- Home Assistant's OneDrive credentials — held by the native HA integration, not
+  in git or the cluster.
 
 ## Restore drill
 

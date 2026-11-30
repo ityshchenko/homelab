@@ -5,7 +5,7 @@ This setup provides a complete smart home stack running on Kubernetes in namespa
 - **Home Assistant**: Container deployment with `hostNetwork: true` for mDNS/SSDP device discovery, reverse proxy trusted headers for Traefik/Cloudflare, and persistent storage on `local-path`.
 - **Eclipse Mosquitto**: In-cluster MQTT broker listening on port `1883` internally and exposed via `hostPort: 1883` for LAN clients.
 - **Zigbee2MQTT**: Connected to the network Zigbee coordinator **SLZB-06MU** (`192.168.3.9:6638`) and Mosquitto, with Web UI ingress on Traefik.
-- **Offsite OneDrive Backup**: Ready for native Home Assistant OneDrive integration or automated Kubernetes CronJob with Rclone.
+- **Offsite OneDrive Backup**: Native Home Assistant OneDrive backup integration (no CronJob).
 
 ---
 
@@ -228,6 +228,8 @@ If you prefer complete entity auto-mapping (30+ diagnostic metrics including inv
 
 ## 5. Offsite Auto-Backup to OneDrive
 
+The rclone CronJob (`backup-onedrive.yaml`) was removed in commit `61f1b2e`. Use the native integration below.
+
 ### Method A: Home Assistant Native OneDrive Integration (Simplest)
 Home Assistant includes a native **OneDrive** integration for backups:
 1. In Home Assistant, go to **Settings -> Devices & Services -> Add Integration -> OneDrive**.
@@ -236,39 +238,8 @@ Home Assistant includes a native **OneDrive** integration for backups:
    - Set up an automated schedule (e.g. daily at 03:00).
    - Backups will automatically upload offsite to `OneDrive/Apps/Home Assistant/backups`.
 
-### Method B: Disaster Recovery Kubernetes CronJob (`backup-onedrive.yaml`)
-For cluster-level PVC backups of Home Assistant and Zigbee2MQTT:
-1. Authorize Rclone locally, writing the config to a private file outside the repo:
-   ```bash
-   mkdir -m 700 -p ~/rclone-ha && rclone config --config ~/rclone-ha/rclone.conf
-   ```
-   Answers used on 2026-11-29: new remote `onedrive`, storage `onedrive`, blank
-   client ID and secret, region `global`, blank tenant, browser sign-in, drive
-   option 1 (the default personal drive). Test with:
-   ```bash
-   rclone --config ~/rclone-ha/rclone.conf lsd onedrive:
-   ```
-2. Store the configuration in Kubernetes, then delete the local copy:
-   ```bash
-   kubectl -n home-apps create secret generic rclone-onedrive-config \
-     --from-file=rclone.conf=$HOME/rclone-ha/rclone.conf
-   rm -rf ~/rclone-ha
-   ```
-   The secret must use the key `rclone.conf`, because the job mounts it at
-   `/root/.config/rclone`.
-3. Deploy the backup CronJob:
-   ```bash
-   kubectl apply -f backup-onedrive.yaml
-   ```
-The job runs daily at `03:00 UTC` and runs `rclone sync` into
-`onedrive:HomeAssistant/Backups`. Sync mirrors the source, so files deleted from
-`/config/backups` are also deleted from OneDrive on the next run.
-
----
-
 ## Manifest Summary
 
 - `homeassistant.yaml`: PVC (15Gi), Deployment (`hostNetwork: true`, proxy initContainer), Service, Ingress.
 - `mosquitto.yaml`: ConfigMap, PVC (2Gi), Deployment (`hostPort: 1883`), Service.
 - `zigbee2mqtt.yaml`: PVC (2Gi), Deployment (auto-seeding configuration), Service, Ingress.
-- `backup-onedrive.yaml`: Daily Rclone CronJob for offsite syncing.
