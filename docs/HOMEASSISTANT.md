@@ -116,11 +116,13 @@ To add BLUETTI:
 ---
 
 #### Approach 2: Bluetooth Proxy via SLZB-06MU (Direct Local LAN — 100% Cloudless)
-If you require 100% local, zero-cloud control without internet dependency:
-1. Open the SLZB-06MU coordinator interface at `http://192.168.3.9`.
-2. Enable **Bluetooth Proxy** (ESPHome BLE proxy mode) on its built-in ESP32 chip.
-3. In Home Assistant, accept the newly discovered Bluetooth Proxy under **Settings -> Devices & Services**.
-4. Install the community **Bluetti Bluetooth** (`bluetti-bt` or `warhammerkid/bluetti_mqtt`) integration. Home Assistant uses the SLZB-06MU's antenna to poll the AC200PL over Bluetooth locally and publish state to your in-cluster Mosquitto broker.
+For 100% local, zero-cloud control, the SLZB-06MU's BLE radio can act as a Bluetooth adapter for Home Assistant. The official BLUETTI integration then talks to the AC200PL over BLE through it.
+1. In Home Assistant, go to **Settings -> Devices & Services -> Add Integration** and add **SMLIGHT SLZB** with host `192.168.3.9`. Discovery does not cross VLANs (HA runs on `192.168.88.x`, the SLZB is on `192.168.3.x`), so add it by IP.
+2. On the device page, enable the Bluetooth adapter option if offered. Confirm **Settings -> Bluetooth** lists the SLZB as an adapter.
+3. Close the Bluetti phone app first (the AC200PL accepts one BLE client at a time), then add **BLUETTI** and pair over BLE.
+4. Keep the AC200PL within a few metres of the SLZB. The antenna is shared with Zigbee, so watch Zigbee stability.
+
+> **Caveat:** if the SMLIGHT integration offers no Bluetooth option on this model, this route is unavailable. The alternative is SMLIGHT's ESPHome BT-proxy firmware, but that replaces the stock firmware, removes the web UI, and can change the Zigbee coordinator that Zigbee2MQTT depends on at `192.168.3.9:6638`. Do not flash without a plan.
 
 ---
 
