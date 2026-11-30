@@ -1,0 +1,34 @@
+# UPS alerts for the BLUETTI AC200PL, served through apps/nut and scraped by
+# apps/nut-exporter (network_ups_tools_* metrics).
+#
+# Alertmanager sends these to the Telegram receiver (alertmanager-telegram-secret).
+# Selected by the Prometheus ruleSelector (release=kube-prometheus-stack label).
+# Metric names come from druggeri/nut_exporter 3.3.0; check them in Prometheus
+# after the first scrape if a rule shows "no data".
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-ups
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab-ups
+      rules:
+        - alert: UpsOnBattery
+          expr: network_ups_tools_ups_status{flag="OB"} == 1
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "UPS is running on battery"
+            description: "The BLUETTI AC200PL ({{ $labels.instance }}) has been on battery for 1m. Mains power may be down."
+        - alert: UpsBatteryLow
+          expr: network_ups_tools_battery_charge < 20
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "UPS battery low"
+            description: "The BLUETTI AC200PL battery is {{ $value | printf \"%.0f\" }}% (<20% for 5m)."
