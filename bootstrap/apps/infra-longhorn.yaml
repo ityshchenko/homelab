@@ -2,7 +2,7 @@
 # Adds a `longhorn` StorageClass with 2 replicas. `local-path` stays the cluster default,
 # so existing PVCs are unaffected. Used by Home Assistant so it can run on either node.
 # Host prerequisite on every node: open-iscsi with iscsid running and the iscsi_tcp module.
-# Verify with: longhornctl check preflight (see docs/LONGHORN.md).
+# Verify with: longhornctl check preflight .
 # No backupTarget is set: HA is covered by its native OneDrive backup and restic
 # covers the local-path volumes. Longhorn volumes are not pushed to B2.
 # sync-wave -6: after cloudflared (-7), before authentik (0).
