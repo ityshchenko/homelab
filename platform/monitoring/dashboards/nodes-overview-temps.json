@@ -494,7 +494,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hottest NVMe sensor per host (composite and controller sensors). Alerts: >70 warn / >80 crit.",
+      "description": "NVMe Composite temperature per host (hwmon temp1, matches smartctl). Other NVMe sensors are excluded because the Kingston E18 'Sensor 2' reads about 30°C high. Alerts: >70 warn / >80 crit.",
       "fieldConfig": {
         "defaults": {
           "unit": "celsius",
@@ -555,7 +555,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (instance) (node_hwmon_temp_celsius{chip=~\"nvme.*\"})",
+          "expr": "max by (instance) (node_hwmon_temp_celsius{chip=~\"nvme.*\", sensor=\"temp1\"})",
           "legendFormat": "{{instance}}",
           "refId": "A"
         }

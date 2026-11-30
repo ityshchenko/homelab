@@ -4,10 +4,16 @@
 # for the NUC SATA SSD):
 #   NUC  : CPU package  node_hwmon_temp_celsius{chip=~"platform_coretemp.*"}
 #          chipset      node_thermal_zone_temp{type="pch_skylake"}
-#          NVMe         node_hwmon_temp_celsius{chip=~"nvme.*"}
+#          NVMe         node_hwmon_temp_celsius{chip=~"nvme.*", sensor="temp1"}
+#                       (Composite sensor; see the NVMe note below)
 #          SATA SSD     smartctl_device_temperature (non-NVMe, /dev/sda)
 #   RPi5 : CPU           node_thermal_zone_temp{type="cpu-thermal"}
-#          NVMe          node_hwmon_temp_celsius{chip=~"nvme.*"}
+#          NVMe          node_hwmon_temp_celsius{chip=~"nvme.*", sensor="temp1"}
+#
+# NVMe note: the Kingston KC3000 (Phison E18) exposes three hwmon sensors:
+# temp1 "Composite" (matches smartctl), temp2 "Sensor 1" and temp3 "Sensor 2".
+# On nuc-01 "Sensor 2" reads about 30°C above Composite (88.9°C vs 58.9°C), so
+# using max() over all sensors gives false alarms. Only temp1 is used.
 #
 # Thresholds are homelab judgement calls, not vendor limits: the RPi5 throttles
 # around 85°C, and the NVMe/SATA parts are rated for roughly 70°C operating.
@@ -67,25 +73,25 @@ spec:
             summary: "NUC chipset (PCH) temperature critical"
             description: "{{ $labels.instance }} PCH is {{ $value | printf \"%.1f\" }}°C (>100°C for 2m)."
 
-        # ---- nuc-01 + rpi5: NVMe (hottest sensor) -------------------------
+        # ---- nuc-01 + rpi5: NVMe (Composite sensor, temp1) ----------------
         - alert: NvmeTemperatureHigh
-          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"nvme.*"}) > 70
+          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"nvme.*", sensor="temp1"}) > 70
           for: 10m
           labels:
             severity: warning
           annotations:
             dashboard: "https://grafana-homelab.gooddev.space/d/nodes-overview-temps"
             summary: "NVMe SSD temperature high"
-            description: "{{ $labels.instance }} NVMe hottest sensor is {{ $value | printf \"%.1f\" }}°C (>70°C for 10m)."
+            description: "{{ $labels.instance }} NVMe Composite temperature is {{ $value | printf \"%.1f\" }}°C (>70°C for 10m)."
         - alert: NvmeTemperatureCritical
-          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"nvme.*"}) > 80
+          expr: max by (instance) (node_hwmon_temp_celsius{chip=~"nvme.*", sensor="temp1"}) > 80
           for: 5m
           labels:
             severity: critical
           annotations:
             dashboard: "https://grafana-homelab.gooddev.space/d/nodes-overview-temps"
             summary: "NVMe SSD temperature critical"
-            description: "{{ $labels.instance }} NVMe hottest sensor is {{ $value | printf \"%.1f\" }}°C (>80°C for 5m)."
+            description: "{{ $labels.instance }} NVMe Composite temperature is {{ $value | printf \"%.1f\" }}°C (>80°C for 5m)."
 
         # ---- nuc-01: SATA SSD (smartctl) ----------------------------------
         - alert: SataSsdTemperatureHigh
