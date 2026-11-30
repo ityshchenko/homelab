@@ -56,7 +56,6 @@ needed to deploy.
 | Secret | Namespace | How | Notes |
 | ------ | --------- | --- | ----- |
 | `argocd/sops-age` | `argocd` | `kubectl -n argocd create secret generic sops-age --from-file=keys.txt=$HOME/.config/sops/age/keys.txt` | So Argo/KSOPS can decrypt. Created once at bootstrap. |
-| `rclone-onedrive-config` | `home-apps` | from a local `rclone.conf` (see `apps/home-assistant/backup-onedrive.yaml` header) | OneDrive OAuth. Optional. Could be migrated to SOPS later. |
 
 ## Manual, in-app (not k8s secrets)
 

@@ -104,11 +104,6 @@ contains a file named exactly `secret-generator.yaml`.
 
 Not in git (managed out-of-band, documented where used):
 
-- `rclone-onedrive-config` (`home-apps`): OneDrive backup creds, created from a
-  local `rclone.conf` (see `apps/home-assistant/backup-onedrive.yaml` header).
-  Contains an OAuth refresh token; migrate to SOPS later if desired.
-  Created in the cluster on 2026-11-29. The local `rclone.conf` is kept outside the
-  repo and should be deleted after the secret is created.
 - `qbittorrent-basic-auth` (`home-apps`): superseded by Authentik forward-auth,
   which is live. Still present together with the `qbittorrent-auth`
   Middleware; remove both per the cleanup in [AUTH.md](AUTH.md).

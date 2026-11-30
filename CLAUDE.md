@@ -61,7 +61,7 @@ Authentik config is declared as **blueprints** in `platform/authentik/blueprint-
 - `restic-backup`: pinned to nuc-01. Backs up the SQLite `state.db` and `/var/lib/rancher/k3s/storage`.
 - `restic-backup-rpi5`: backs up the rpi5 local-path PVs.
 
-Home Assistant additionally exports to OneDrive (`apps/home-assistant/backup-onedrive.yaml`, using the out-of-band secret `rclone-onedrive-config`).
+Home Assistant's OneDrive offsite copy is the native HA backup integration (configured in the HA UI, no repo manifest).
 
 ## Access and environment gotchas
 
