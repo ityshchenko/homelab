@@ -6,3 +6,4 @@ resources:
 
 generators:
   - sso-secret-generator.yaml
+  - ghcr-pull-secret-generator.yaml
