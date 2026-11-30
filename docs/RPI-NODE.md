@@ -117,7 +117,7 @@ These have an explicit `nodeSelector: {kubernetes.io/hostname: nuc-01}`:
 - home-assistant, jellyfin, qbittorrent, samba
 - Traefik (Helm values `nodeSelector`; hostPort 80/443 on both NUC NICs)
 - the `restic-backup` CronJob
-- loki, alloy, smartctl-exporter (in their `bootstrap/apps/platform-*.yaml` values)
+- loki, smartctl-exporter (in their `bootstrap/apps/platform-*.yaml` values)
 - the `authentik-pg-nuc` standby
 
 Anything without a selector can land on either node, so its image must be

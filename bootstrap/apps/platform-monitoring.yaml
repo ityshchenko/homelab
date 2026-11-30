@@ -105,7 +105,7 @@ spec:
               existingSecret: grafana-admin
               userKey: admin-user
               passwordKey: admin-password
-            # Loki = UniFi syslog logs (platform-loki.yaml, platform-alloy.yaml).
+            # Loki = log store (platform-loki.yaml). No collector is running at the moment.
             additionalDataSources:
               - name: Loki
                 type: loki

@@ -51,7 +51,7 @@ Each leaf directory is a self-contained Kustomize base wrapped by an Argo CD
 `kustomize build <dir>`; leaves with a KSOPS generator also need
 `--enable-alpha-plugins --enable-exec` and a decrypting age key.
 
-Loki, Alloy (UniFi syslog) and smartctl-exporter have no leaf directory. They are
+Loki and smartctl-exporter have no leaf directory. They are
 Helm charts whose values live inline in their `bootstrap/apps/platform-*.yaml`.
 So do the Helm values for `authentik` and `monitoring`, which also have a leaf
 directory for extra manifests and secrets.
@@ -82,7 +82,7 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
 - **Authentication / SSO:** [docs/AUTH.md](docs/AUTH.md)
 - **Raspberry Pi worker (placement, rebuild/re-join):** [docs/RPI-NODE.md](docs/RPI-NODE.md)
-- **Logging (UniFi syslog → Loki):** [docs/LOGGING.md](docs/LOGGING.md)
+- **Logging (Loki):** [docs/LOGGING.md](docs/LOGGING.md)
 - **Networking (eno1/eno2):** [docs/NETWORKING.md](docs/NETWORKING.md)
 - **Smart-home stack:** [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)
 
@@ -94,7 +94,7 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
   (SOPS-encrypted). Never commit a plaintext secret — see [docs/SECRETS.md](docs/SECRETS.md).
 - Sync order is controlled with `argocd.argoproj.io/sync-wave` annotations:
   cert-manager → cloudflared → authentik (+ postgres) →
-  monitoring/loki → alloy/smartctl-exporter → apps. See [docs/ARGOCD.md](docs/ARGOCD.md).
+  monitoring/loki → smartctl-exporter → apps. See [docs/ARGOCD.md](docs/ARGOCD.md).
 - The `root` app is synced **manually**. After changing anything in `bootstrap/apps/`
   (adding apps, Helm values), sync `root`. Child apps auto-sync.
 - Workloads that need `eno2`, `/mnt/storage`, QuickSync or amd64 are pinned to
