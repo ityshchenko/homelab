@@ -46,10 +46,18 @@ spec:
       labels:
         app: homeassistant
     spec:
-      # Pin to the NUC: hostNetwork + host-level device/mDNS integrations are
-      # NUC-specific. No-op while single-node.
-      nodeSelector:
-        kubernetes.io/hostname: nuc-01
+      # Prefer rpi5, fall back to nuc-01. Config is on Longhorn (replicated on both
+      # nodes), so either node can run HA. hostNetwork stays on.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - rpi5
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       initContainers:
@@ -235,7 +243,7 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: homeassistant-config
+            claimName: homeassistant-config-lh
 ---
 apiVersion: v1
 kind: Service
