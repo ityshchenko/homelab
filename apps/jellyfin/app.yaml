@@ -275,10 +275,6 @@ spec:
               value: "100"
             - name: TZ
               value: "Etc/UTC"
-            # The linuxserver run script uses this path as --ffmpeg when it is an existing file.
-            # Without it, Jellyfin bypasses the hardware-only wrapper at /opt/jellyfin-bin/ffmpeg.
-            - name: FFMPEG_PATH
-              value: /opt/jellyfin-bin/ffmpeg
           ports:
             - name: http
               containerPort: 8096
