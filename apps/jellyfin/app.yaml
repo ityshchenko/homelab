@@ -111,8 +111,8 @@ data:
       <EncoderAppPathDisplay>/opt/jellyfin-bin/ffmpeg</EncoderAppPathDisplay>
       <VaapiDevice>/dev/dri/renderD128</VaapiDevice>
       <QsvDevice>/dev/dri/renderD128</QsvDevice>
-      <EnableTonemapping>false</EnableTonemapping>
-      <EnableVppTonemapping>false</EnableVppTonemapping>
+      <EnableTonemapping>true</EnableTonemapping>
+      <EnableVppTonemapping>true</EnableVppTonemapping>
       <EnableVideoToolboxTonemapping>false</EnableVideoToolboxTonemapping>
       <H264Crf>23</H264Crf>
       <H265Crf>28</H265Crf>
@@ -275,6 +275,10 @@ spec:
               value: "100"
             - name: TZ
               value: "Etc/UTC"
+            # The linuxserver run script uses this path as --ffmpeg when it is an existing file.
+            # Without it, Jellyfin bypasses the hardware-only wrapper at /opt/jellyfin-bin/ffmpeg.
+            - name: FFMPEG_PATH
+              value: /opt/jellyfin-bin/ffmpeg
           ports:
             - name: http
               containerPort: 8096
