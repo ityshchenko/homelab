@@ -5,9 +5,9 @@
 # poller.py writes /run/nut/bluetti.dev, which the NUT dummy-ups driver serves
 # through upsd on port 3493.
 #
-# Placement: prefers rpi5, falls back to nuc-01. The data file is on an emptyDir,
-# so the pod has no node-bound state. Clients reach the node at port 3493
-# (hostPort), and the ClusterIP Service `nut` is used from inside the cluster.
+# Placement: prefers rpi5, falls back to nuc-01. Runs on the host network (the
+# BLUETTI is only reachable from host networking), so clients reach the node IP
+# at port 3493. The data file is on an emptyDir, so the pod has no node-bound state.
 #
 # Clients: upsmon slave with the `upsmon` user from the nut-users secret.
 apiVersion: v1
@@ -179,6 +179,10 @@ spec:
       labels:
         app: nut
     spec:
+      # hostNetwork: pod-network egress cannot reach the BLUETTI on 192.168.3.x
+      # (connect times out), while host networking can. Same as Home Assistant.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -199,7 +203,6 @@ spec:
           ports:
             - name: nut
               containerPort: 3493
-              hostPort: 3493
               protocol: TCP
           readinessProbe:
             tcpSocket:
