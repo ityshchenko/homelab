@@ -9,7 +9,7 @@ cover *runtime* state that isn't in git.
 | ----- | ---- | ----- | --- |
 | Cluster state | k3s datastore (**SQLite** `state.db`) + all k8s objects | B2 | `restic-backup` CronJob |
 | PV data | every PVC (HA config, authentik PG, z2m, mosquitto, grafana, prometheus) | B2 | `restic-backup` CronJob |
-| App export | Home Assistant config/backups | OneDrive | `homeassistant-onedrive-backup` CronJob |
+| App export | Home Assistant config/backups | OneDrive | native HA OneDrive backup (UI, no CronJob) |
 
 > **Datastore note:** this cluster uses k3s's **embedded SQLite** datastore
 > (single server, no `--cluster-init`), *not* etcd. So there is no
