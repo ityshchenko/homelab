@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nut-exporter
+  namespace: argocd
+  annotations:
+    # After monitoring (wave 1), so the ServiceMonitor CRD exists.
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ityshchenko/homelab
+    targetRevision: main
+    path: apps/nut-exporter
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: home-apps
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
