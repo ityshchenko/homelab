@@ -1,0 +1,53 @@
+# Longhorn distributed block storage (replicated RWO volumes across nuc-01 and rpi5).
+# Adds a `longhorn` StorageClass with 2 replicas. `local-path` stays the cluster default,
+# so existing PVCs are unaffected. Used by Home Assistant so it can run on either node.
+# Host prerequisite on every node: open-iscsi with iscsid running and the iscsi_tcp module.
+# Verify with: longhornctl check preflight (see docs/LONGHORN.md).
+# No backupTarget is set: HA is covered by its native OneDrive backup and restic
+# covers the local-path volumes. Longhorn volumes are not pushed to B2.
+# sync-wave -6: after cloudflared (-7), before authentik (0).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://charts.longhorn.io
+    chart: longhorn
+    targetRevision: 1.13.0
+    helm:
+      releaseName: longhorn
+      valuesObject:
+        persistence:
+          # Keep local-path as the default StorageClass.
+          defaultClass: false
+          defaultClassReplicaCount: 2
+          defaultDataLocality: disabled
+        defaultSettings:
+          defaultDataPath: /var/lib/longhorn
+          defaultReplicaCount: 2
+          # Replicas only on nodes with the default disk, and never on a node
+          # that is missing iSCSI (Longhorn checks this itself).
+          createDefaultDiskLabeledNodes: false
+          replicaSoftAntiAffinity: false
+          replicaAutoBalance: disabled
+        ingress:
+          enabled: false
+        longhornUI:
+          replicas: 1
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
