@@ -20,8 +20,8 @@ git (main)
   an Argo CD `Application` that points at one leaf directory.
 - Every leaf is a plain Kustomize base. `authentik` and `monitoring` are
   multi-source: a Helm chart plus a git path for extra manifests and secrets.
-  `loki`, `alloy` and `smartctl-exporter` are Helm-only, with no leaf directory.
-  For all five, the Helm values are inline (`valuesObject`) in
+  `loki` and `smartctl-exporter` are Helm-only, with no leaf directory.
+  For all four, the Helm values are inline (`valuesObject`) in
   `bootstrap/apps/platform-*.yaml`, so changing them is a `bootstrap/apps` change
   (see the note on syncing `root` below).
 - All apps use `project: default` and the in-cluster destination
@@ -83,7 +83,7 @@ to be healthy before starting the next. Children sync in this order:
 | -7 | cloudflared | Tunnel, which needs networking |
 | 0 | authentik, authentik-postgres | Identity provider (and its database) that apps authenticate against |
 | 1 | monitoring, loki | Metrics, dashboards, log store. monitoring installs the ServiceMonitor CRDs |
-| 2 | alloy, smartctl-exporter | Need Loki / the ServiceMonitor CRD from wave 1 |
+| 2 | smartctl-exporter | Need Loki / the ServiceMonitor CRD from wave 1 |
 | 10 | home-assistant, mosquitto, zigbee2mqtt, qbittorrent, jellyfin, samba, dashboard, backups | User workloads |
 
 Not managed by Argo: the **Traefik** release and the **cert-manager controller**
