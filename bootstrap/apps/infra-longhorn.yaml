@@ -37,6 +37,11 @@ spec:
           createDefaultDiskLabeledNodes: false
           replicaSoftAntiAffinity: false
           replicaAutoBalance: disabled
+        # Argo runs Helm hooks as PreSync, before the Longhorn ServiceAccount exists,
+        # so the chart's pre-upgrade job cannot start. Node checks are done with
+        # `longhornctl check preflight` instead.
+        preUpgradeChecker:
+          jobEnabled: false
         ingress:
           enabled: false
         longhornUI:
