@@ -24,18 +24,25 @@ jobs:
       # Build every kustomize leaf. Leaves with a KSOPS generator can't fully
       # render without the age key (not in CI), so for those we validate the
       # encrypted file + generator are well-formed and build everything else.
-      # Categorization is automatic (presence of secret-generator.yaml), so
-      # adding a secret to a leaf never silently breaks this.
+      # Categorization: a leaf is KSOPS-backed if its kustomization.yaml declares
+      # a `generators:` list (any generator filename). Detecting by a fixed
+      # filename missed leaves like apps/jellyfin (sso-/ghcr-pull-secret-generator.yaml).
+      # Every *.enc.yaml in a KSOPS leaf must be SOPS-encrypted.
       - name: Build leaves
         run: |
           set -e
           leaves=$(find apps infrastructure platform -name kustomization.yaml -not -path '*/\.*' -exec dirname {} \; | sort -u)
           for d in $leaves; do
-            if [ -f "$d/secret-generator.yaml" ]; then
+            if grep -q '^generators:' "$d/kustomization.yaml"; then
               echo "::group::structure-check (KSOPS) $d"
-              test -f "$d/secret.enc.yaml" || { echo "missing $d/secret.enc.yaml"; exit 1; }
-              grep -q 'ENC\[' "$d/secret.enc.yaml" || { echo "$d/secret.enc.yaml is NOT encrypted!"; exit 1; }
-              echo "ok (encrypted secret + generator present)"
+              found=0
+              for enc in "$d"/*.enc.yaml; do
+                test -f "$enc" || { echo "no *.enc.yaml in $d"; exit 1; }
+                grep -q 'ENC\[' "$enc" || { echo "$enc is NOT encrypted!"; exit 1; }
+                found=1
+              done
+              test "$found" = 1
+              echo "ok (encrypted secrets + generators present)"
               echo "::endgroup::"
             else
               echo "::group::kustomize build $d"
