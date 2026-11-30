@@ -8,6 +8,8 @@ resources:
   - grafana-pvc.yaml
   # Temperature alert rules (NUC CPU/chipset/NVMe/SATA, RPi5 CPU/NVMe).
   - prometheusrule-temperatures.yaml
+  # UPS alerts (BLUETTI via NUT): on battery, battery low.
+  - prometheusrule-nut.yaml
 
 # grafana-admin credentials (break-glass local login) and grafana-oidc-secret
 # (Authentik OIDC client), SOPS-encrypted; KSOPS decrypts at build time.
