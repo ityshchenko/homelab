@@ -1,5 +1,5 @@
 # Loki (single-binary, filesystem storage) as an Argo CD Application. Log store
-# for the UniFi syslog pipeline (platform-alloy.yaml ships logs in). Grafana reads
+# for logs (the Alloy pipeline was removed; Loki currently receives nothing). Grafana reads
 # it through the Loki datasource in platform-monitoring.yaml.
 # Pinned to nuc-01 (amd64, same node that receives the syslog). Retention 14d.
 # sync-wave 1 (same as monitoring, alongside Grafana).
