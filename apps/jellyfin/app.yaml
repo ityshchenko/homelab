@@ -190,6 +190,8 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: nuc-01
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         supplementalGroups:
           - 44   # 'video' group GID on Ubuntu host
@@ -271,7 +273,8 @@ spec:
               readOnly: true
       containers:
         - name: jellyfin
-          image: lscr.io/linuxserver/jellyfin:latest
+          # Custom build: upstream Jellyfin plus the Intel OpenCL runtime (see homelab-images repo).
+          image: ghcr.io/ityshchenko/jellyfin-qsv:latest
           env:
             - name: PUID
               value: "1000"
