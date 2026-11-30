@@ -8,6 +8,7 @@ namespace: argocd
 resources:
   - infra-cert-manager.yaml
   - infra-cloudflared.yaml
+  - infra-longhorn.yaml
   - platform-authentik.yaml
   - platform-authentik-postgres.yaml
   - platform-monitoring.yaml
