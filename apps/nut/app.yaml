@@ -1,0 +1,246 @@
+# NUT (Network UPS Tools) server for the BLUETTI AC200PL.
+#
+# Data source: Modbus TCP to the BLUETTI (192.168.3.221:502), read by poller.py
+# every 10 s. The register map matches the HA bluetti_modbus component (AC200L).
+# poller.py writes /run/nut/bluetti.dev, which the NUT dummy-ups driver serves
+# through upsd on port 3493.
+#
+# Placement: prefers rpi5, falls back to nuc-01. The data file is on an emptyDir,
+# so the pod has no node-bound state. Clients reach the node at port 3493
+# (hostPort), and the ClusterIP Service `nut` is used from inside the cluster.
+#
+# Clients: upsmon slave with the `upsmon` user from the nut-users secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nut-config
+  namespace: home-apps
+data:
+  ups.conf: |
+    maxretry = 3
+    [bluetti]
+        driver = dummy-ups
+        port = /run/nut/bluetti.dev
+        mode = dummy-loop
+        desc = "BLUETTI AC200PL via Modbus TCP"
+  upsd.conf: |
+    LISTEN 0.0.0.0 3493
+    MAXAGE 60
+  start.sh: |
+    #!/bin/sh
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq >/dev/null
+    apt-get install -y -qq --no-install-recommends nut-server python3-minimal >/dev/null
+    mkdir -p /etc/nut /run/nut
+    cp /scripts/ups.conf /scripts/upsd.conf /etc/nut/
+    install -m 640 /secrets/upsd.users /etc/nut/upsd.users
+    # Start the poller first so the driver finds its data file.
+    python3 /scripts/poller.py &
+    for _ in $(seq 1 30); do [ -s /run/nut/bluetti.dev ] && break; sleep 1; done
+    upsdrvctl -u root start
+    exec upsd -u root -F
+  poller.py: |
+    #!/usr/bin/env python3
+    """Poll a BLUETTI AC200PL over Modbus TCP and write a NUT dummy-ups data file."""
+    import os
+    import socket
+    import struct
+    import time
+
+    HOST = os.environ.get("BLUETTI_HOST", "192.168.3.221")
+    PORT = int(os.environ.get("BLUETTI_PORT", "502"))
+    UNIT = int(os.environ.get("BLUETTI_UNIT", "1"))
+    OUT = os.environ.get("NUT_DATA", "/run/nut/bluetti.dev")
+    INTERVAL = int(os.environ.get("POLL_INTERVAL", "10"))
+    STALE_AFTER = int(os.environ.get("STALE_AFTER", "120"))
+
+    _tid = 0
+
+
+    def recv_exact(sock, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = sock.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError("connection closed by BLUETTI")
+            buf += chunk
+        return buf
+
+
+    def read_regs(sock, addr, count):
+        """Read holding registers (function 3). Returns raw 16-bit words."""
+        global _tid
+        _tid = (_tid + 1) & 0xFFFF
+        sock.sendall(struct.pack(">HHHBBHH", _tid, 0, 6, UNIT, 3, addr, count))
+        _, _, length, _ = struct.unpack(">HHHB", recv_exact(sock, 7))
+        body = recv_exact(sock, length - 1)
+        if body[0] & 0x80:
+            raise IOError(f"Modbus exception {body[1]} reading {addr}")
+        nbytes = body[1]
+        return list(struct.unpack(f">{nbytes // 2}H", body[2:2 + nbytes]))
+
+
+    def read_values(sock):
+        ac_out = read_regs(sock, 50002, 1)[0]              # AC output, W
+        solar = read_regs(sock, 50004, 1)[0]               # PV/DC input, W
+        grid_raw = read_regs(sock, 50006, 1)[0]            # grid input, W (signed)
+        grid_w = struct.unpack(">h", struct.pack(">H", grid_raw))[0]
+        freq = read_regs(sock, 50214, 1)[0] * 0.1         # grid frequency, Hz
+        batt = read_regs(sock, 51002, 3)                   # voltage, (reserved), SoC
+        return {
+            "ac_out_w": ac_out,
+            "solar_w": solar,
+            "grid_w": grid_w,
+            "grid_hz": freq,
+            "batt_v": batt[0] * 0.01,
+            "soc": batt[2],
+        }
+
+
+    def nut_vars(v):
+        grid_present = v["grid_hz"] > 0
+        if grid_present:
+            status = "OL CHRG" if v["soc"] < 100 else "OL"
+        else:
+            status = "OB DISCHRG"
+            if v["soc"] <= 10:
+                status += " LB"
+        return {
+            "ups.status": status,
+            "ups.alarm": "",
+            "battery.charge": v["soc"],
+            "battery.voltage": f"{v['batt_v']:.2f}",
+            "input.frequency": f"{v['grid_hz']:.1f}",
+            "ups.realpower": v["ac_out_w"],
+            "ups.mfr": "BLUETTI",
+            "ups.model": "AC200PL",
+            "device.mfr": "BLUETTI",
+            "device.model": "AC200PL",
+        }
+
+
+    def write_dev(vars_):
+        tmp = OUT + ".tmp"
+        with open(tmp, "w") as f:
+            for k, val in vars_.items():
+                f.write(f'VAR {k} "{val}"\n')
+        os.replace(tmp, OUT)
+
+
+    def main():
+        # Publish OFF until the first successful read so the driver can start.
+        write_dev({"ups.status": "OFF", "ups.alarm": "Bluetti not yet polled",
+                   "ups.mfr": "BLUETTI", "ups.model": "AC200PL"})
+        sock = None
+        last_ok = 0.0
+        while True:
+            try:
+                if sock is None:
+                    sock = socket.create_connection((HOST, PORT), timeout=5)
+                    sock.settimeout(5)
+                v = read_values(sock)
+                write_dev(nut_vars(v))
+                last_ok = time.time()
+                print(f"ok soc={v['soc']} ac_out={v['ac_out_w']}W grid={v['grid_w']}W", flush=True)
+            except Exception as exc:  # network or protocol error: retry
+                print(f"poll failed: {exc}", flush=True)
+                if sock is not None:
+                    sock.close()
+                    sock = None
+                if last_ok and time.time() - last_ok > STALE_AFTER:
+                    write_dev({"ups.status": "OFF", "ups.alarm": "Bluetti unreachable",
+                               "ups.mfr": "BLUETTI", "ups.model": "AC200PL"})
+            time.sleep(INTERVAL)
+
+
+    if __name__ == "__main__":
+        main()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nut
+  namespace: home-apps
+  labels:
+    app: nut
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: nut
+  template:
+    metadata:
+      labels:
+        app: nut
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - rpi5
+      containers:
+        - name: nut
+          image: debian:trixie-slim
+          command: ["/bin/sh", "/scripts/start.sh"]
+          env:
+            - name: BLUETTI_HOST
+              value: "192.168.3.221"
+          ports:
+            - name: nut
+              containerPort: 3493
+              hostPort: 3493
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: 3493
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+            - name: run
+              mountPath: /run/nut
+      volumes:
+        - name: scripts
+          configMap:
+            name: nut-config
+        - name: secrets
+          secret:
+            secretName: nut-users
+            items:
+              - key: upsd.users
+                path: upsd.users
+        - name: run
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nut
+  namespace: home-apps
+spec:
+  selector:
+    app: nut
+  ports:
+    - name: nut
+      port: 3493
+      targetPort: 3493
+      protocol: TCP
