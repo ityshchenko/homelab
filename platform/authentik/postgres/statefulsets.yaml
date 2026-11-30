@@ -114,9 +114,6 @@ spec:
     spec:
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
-      # Experiment: postgres was PID 1 here and the standby never started its walreceiver.
-      # With a shared process namespace the pause container is PID 1 instead.
-      shareProcessNamespace: true
       nodeSelector:
         kubernetes.io/hostname: nuc-01
       containers:
