@@ -11,6 +11,22 @@ spec:
     requests:
       storage: 15Gi
 ---
+# Longhorn-backed config volume (replicated on nuc-01 and rpi5). Replaces the
+# node-bound local-path PVC `homeassistant-config` so HA can run on either node.
+# The old PVC is kept for rollback until the migration is verified.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homeassistant-config-lh
+  namespace: home-apps
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 15Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
