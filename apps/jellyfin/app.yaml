@@ -190,6 +190,10 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: nuc-01
+      securityContext:
+        supplementalGroups:
+          - 44   # 'video' group GID on Ubuntu host
+          - 991  # 'render' group GID on Ubuntu host
       initContainers:
         - name: init-sso-plugin
           image: curlimages/curl:latest
