@@ -4,4 +4,3 @@ kind: Kustomization
 # home-apps namespace is created by apps/namespace.yaml (aggregated below)
 resources:
   - app.yaml
-  - backup-onedrive.yaml
