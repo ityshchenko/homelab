@@ -111,7 +111,6 @@ data:
                 status += " LB"
         return {
             "ups.status": status,
-            "ups.alarm": "",
             "battery.charge": v["soc"],
             "battery.voltage": f"{v['batt_v']:.2f}",
             "input.frequency": f"{v['grid_hz']:.1f}",
@@ -124,10 +123,14 @@ data:
 
 
     def write_dev(vars_):
+        # dummy-ups reads "name: value" lines (upsc format). Its VAR lines are
+        # not parsed, so ups.status would stay at the driver default (OL).
         tmp = OUT + ".tmp"
         with open(tmp, "w") as f:
             for k, val in vars_.items():
-                f.write(f'VAR {k} "{val}"\n')
+                if val == "":
+                    continue
+                f.write(f"{k}: {val}\n")
         os.replace(tmp, OUT)
 
 
