@@ -1,0 +1,14 @@
+# Kustomize exec transformer that swaps example.com for the real domain.
+# Referenced from kustomization.yaml `transformers:` in apps/*, infrastructure/*,
+# platform/* and bootstrap/apps. The exec path is resolved from the kustomization
+# directory, so anything one level deeper needs its own copy (see
+# platform/authentik/postgres/domain-transformer.yaml). Needs
+# --load-restrictor LoadRestrictionsNone (argocd-cm).
+apiVersion: homelab.local/v1
+kind: DomainSubst
+metadata:
+  name: domain-subst
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ../../tools/domain/subst.sh
