@@ -15,6 +15,11 @@ patches:
     target:
       kind: Deployment
       name: argocd-repo-server
+  # Real domain for tools/domain/subst.sh (Secret argocd/homelab-domain, made by hand).
+  - path: repo-server-domain-patch.yaml
+    target:
+      kind: Deployment
+      name: argocd-repo-server
   - path: argocd-cm-patch.yaml
     target:
       kind: ConfigMap

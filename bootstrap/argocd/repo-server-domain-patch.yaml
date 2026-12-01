@@ -1,0 +1,25 @@
+# Mounts the real domain for tools/domain/subst.sh into argocd-repo-server.
+#
+# The Secret is created by hand (not in git), like sops-age:
+#   kubectl --context homelab-cluster -n argocd create secret generic homelab-domain \
+#     --from-literal=domain=<your-domain>
+# optional: the pod still starts without it. Without the Secret the transformer
+# fails the build, so no example.com hostnames ever reach a cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-repo-server
+spec:
+  template:
+    spec:
+      containers:
+        - name: argocd-repo-server
+          volumeMounts:
+            - name: homelab-domain
+              mountPath: /etc/homelab-domain
+              readOnly: true
+      volumes:
+        - name: homelab-domain
+          secret:
+            secretName: homelab-domain
+            optional: true
