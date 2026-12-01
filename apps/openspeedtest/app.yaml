@@ -1,0 +1,79 @@
+---
+# Temporary public speed-test endpoint for measuring diana-rpi <-> homelab.
+# Remove this app (apps/openspeedtest, bootstrap entry) when done.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openspeedtest
+  namespace: home-apps
+  labels:
+    app: openspeedtest
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: openspeedtest
+  template:
+    metadata:
+      labels:
+        app: openspeedtest
+    spec:
+      # openspeedtest/latest is multi-arch (amd64 + arm64): no nodeSelector.
+      containers:
+        - name: openspeedtest
+          image: openspeedtest/latest
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openspeedtest
+  namespace: home-apps
+  labels:
+    app: openspeedtest
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      protocol: TCP
+  selector:
+    app: openspeedtest
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openspeedtest-ingress
+  namespace: home-apps
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - speedtest-homelab.gooddev.space
+      secretName: speedtest-tls
+  rules:
+    - host: speedtest-homelab.gooddev.space
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: openspeedtest
+                port:
+                  number: 80
