@@ -7,3 +7,7 @@ resources:
 # restic-secret (repo password), SOPS-encrypted; KSOPS decrypts at build time.
 generators:
   - secret-generator.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml

@@ -31,3 +31,7 @@ configMapGenerator:
       disableNameSuffixHash: true
       labels:
         grafana_dashboard: "1"
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml

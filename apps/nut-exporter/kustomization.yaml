@@ -5,3 +5,7 @@ kind: Kustomization
 # from the nut-users secret, which is managed by apps/nut.
 resources:
   - app.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml
