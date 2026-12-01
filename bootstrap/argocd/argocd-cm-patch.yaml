@@ -1,9 +1,12 @@
-# Enable the KSOPS exec plugin for every Kustomize build the repo-server runs,
-# so leaves with `generators: [secret-generator.yaml]` (kind: ksops) decrypt
-# their *.enc.yaml at manifest-generation time.
+# Enable the exec plugins for every Kustomize build the repo-server runs:
+#  - KSOPS (`generators: [secret-generator.yaml]`, kind: ksops) decrypts *.enc.yaml.
+#  - tools/domain/subst.sh (the transformer) swaps example.com for the real domain.
+#    Its transformer.yaml lives in tools/, outside each leaf, so the load
+#    restrictor must allow files outside the kustomization root. Exec plugins
+#    already run arbitrary code here through KSOPS, so this adds no new exposure.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: argocd-cm
 data:
-  kustomize.buildOptions: --enable-alpha-plugins --enable-exec
+  kustomize.buildOptions: --enable-alpha-plugins --enable-exec --load-restrictor LoadRestrictionsNone

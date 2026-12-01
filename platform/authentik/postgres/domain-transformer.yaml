@@ -1,0 +1,10 @@
+# Same as tools/domain/transformer.yaml, but this leaf is one directory deeper, so
+# the exec path (resolved from the kustomization directory) needs one more ../.
+apiVersion: homelab.local/v1
+kind: DomainSubst
+metadata:
+  name: domain-subst
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ../../../tools/domain/subst.sh

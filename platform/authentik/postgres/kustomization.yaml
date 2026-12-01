@@ -9,3 +9,7 @@ resources:
   - entrypoint.yaml
   - service.yaml
   - statefulsets.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - domain-transformer.yaml

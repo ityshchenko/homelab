@@ -13,6 +13,12 @@ on:
 jobs:
   kustomize-build:
     runs-on: ubuntu-latest
+    env:
+      # Same flags Argo CD's repo-server uses (argocd-cm kustomize.buildOptions).
+      KUSTOMIZE_FLAGS: --enable-alpha-plugins --enable-exec --load-restrictor LoadRestrictionsNone
+      # tools/domain/subst.sh reads the domain from here. CI uses the placeholder,
+      # so the rendered output keeps example.com and no real domain is needed.
+      HOMELAB_DOMAIN_FILE: /tmp/homelab-domain
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +26,9 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh | bash
           sudo mv kustomize /usr/local/bin/
+
+      - name: Write placeholder domain file
+        run: echo "example.com" > "$HOMELAB_DOMAIN_FILE"
 
       # Build every kustomize leaf. Leaves with a KSOPS generator can't fully
       # render without the age key (not in CI), so for those we validate the
@@ -46,13 +55,13 @@ jobs:
               echo "::endgroup::"
             else
               echo "::group::kustomize build $d"
-              kustomize build "$d"
+              kustomize build $KUSTOMIZE_FLAGS "$d"
               echo "::endgroup::"
             fi
           done
 
       - name: Build app-of-apps
-        run: kustomize build bootstrap/apps
+        run: kustomize build $KUSTOMIZE_FLAGS bootstrap/apps
 
   secret-scan:
     runs-on: ubuntu-latest

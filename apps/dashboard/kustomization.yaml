@@ -12,3 +12,7 @@ configMapGenerator:
   - name: dashboard-html
     files:
       - index.html
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml
