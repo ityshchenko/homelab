@@ -59,6 +59,11 @@ qBittorrent) aren't affected. If this matters, mark connections that arrive on e
   `Session\Port=6881`, and UPnP/NAT-PMP off.
 - libtorrent binds its listen and outgoing sockets to eno2, so P2P never uses eno1. If
   eno2 is down, P2P stops.
+- Boot ordering: the `wait-eno2` init container waits up to 300s for `192.168.2.65` to
+  exist on the host before qBittorrent starts. The liveness probe
+  (`nc -z 192.168.2.65 6881`, 60s initial delay) restarts the container if P2P stops
+  listening, for example after an eno2 flap. While eno2 is down, expect probe warnings
+  in pod events.
 - UniFi port-forward: TCP+UDP `6881 → 192.168.2.65` (per WAN as needed).
 - The WebUI (8080) listens on every host IP. Traefik + Authentik forward-auth go through
   the `qbittorrent-webui` Service.
@@ -67,6 +72,12 @@ qBittorrent) aren't affected. If this matters, mark connections that arrive on e
 - `smbd` binds `192.168.2.65` (and `127.0.0.1`) on port 445; NetBIOS is off.
 - avahi (Finder / Time Machine discovery) is limited to eno2, and wsdd2 (Windows
   discovery) to `-i eno2`.
+- smbd reads its `interfaces` list once at startup, so `start.sh` waits up to 300s for
+  `192.168.2.65` to exist before it starts smbd and avahi. The liveness probe
+  (`nc -z 192.168.2.65 445`, 120s initial delay) restarts the container if smbd is no
+  longer listening on the LAN address. Without the wait, a NUC reboot where eno2 comes up
+  late leaves smbd on `127.0.0.1` only, and Mac clients get "connection refused". That
+  happened on 2026-12-02 and needed a manual pod delete.
 - Shares: `downloads`, `media`, `general` and `timemachine`, all from `/mnt/storage`.
   Accounts come from Authentik: see [AUTH.md](AUTH.md#smb).
 
