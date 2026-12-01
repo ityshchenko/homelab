@@ -23,3 +23,7 @@ generators:
   - jellyfin-oidc-secret-generator.yaml
   - grafana-oidc-secret-generator.yaml
   - smb-sync-secret-generator.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml

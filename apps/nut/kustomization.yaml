@@ -7,3 +7,7 @@ resources:
 # nut-users (upsd.users for the upsmon client), SOPS-encrypted; KSOPS decrypts at build.
 generators:
   - secret-generator.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml

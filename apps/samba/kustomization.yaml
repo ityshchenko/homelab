@@ -8,3 +8,7 @@ resources:
 # (same value as platform/authentik/smb-sync-secret.enc.yaml).
 generators:
   - secret-generator.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml

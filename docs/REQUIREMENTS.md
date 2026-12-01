@@ -20,6 +20,19 @@ export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt
 sops -d apps/_backups/secret.enc.yaml        # RESTIC_PASSWORD
 ```
 
+## Cluster-only values (never in git)
+
+| Item | Where it lives | Why it matters |
+| ---- | -------------- | -------------- |
+| **homelab domain** | Secret `argocd/homelab-domain`, key `domain` | Git stores `example.com` as a placeholder everywhere. `tools/domain/subst.sh` replaces it with this value when Argo renders. Without the Secret every leaf build fails (by design), so no `example.com` hostnames reach the cluster. |
+
+Create it by hand (the repo-server mounts it; see `bootstrap/argocd/repo-server-domain-patch.yaml`):
+```bash
+kubectl --context homelab-cluster -n argocd create secret generic homelab-domain \
+  --from-literal=domain=<your-domain>
+```
+Local builds read the same value from a file named by `HOMELAB_DOMAIN_FILE` (see CLAUDE.md).
+
 ## Values YOU must set (placeholders in git — replace, then re-encrypt)
 
 These have `CHANGE_ME…` placeholders committed; set the real values and

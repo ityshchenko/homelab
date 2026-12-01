@@ -11,3 +11,7 @@ resources:
 # Plain `kustomize build` without --enable-exec will skip the generator.
 generators:
   - secret-generator.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml

@@ -11,15 +11,20 @@ Nodes: `nuc-01` (amd64, control-plane, 192.168.88.7, two NICs `eno1`/`eno2`) and
 ## Commands
 
 ```bash
+# Every build needs the same flags as Argo's repo-server, and the domain transformer
+# needs a file holding the real domain (the repo has only the example.com placeholder).
+export HOMELAB_DOMAIN_FILE=~/.config/homelab/domain   # one line: the real domain, not in git
+KF="--enable-alpha-plugins --enable-exec --load-restrictor LoadRestrictionsNone"
+
 # Render one leaf (leaves with no KSOPS generator)
-kustomize build apps/<name>
+kustomize build $KF apps/<name>
 
 # Render a leaf that has a KSOPS generator (needs ksops on PATH + a decrypting age identity)
 export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt LANG=en_US.UTF-8
-kustomize build --enable-alpha-plugins --enable-exec platform/authentik
+kustomize build $KF platform/authentik
 
 # Render the app-of-apps (what CI also checks)
-kustomize build bootstrap/apps
+kustomize build $KF bootstrap/apps
 
 # Secrets
 sops path/to/secret.enc.yaml                    # edit (decrypts via Touch ID / YubiKey)
@@ -41,7 +46,7 @@ CI (`.github/workflows/validate.yaml`) runs `kustomize build` on every leaf unde
 - **The live `root` app has NO automated sync**, though `bootstrap/root-app.yaml` in git declares one. Changes under `bootstrap/apps/` (new apps, Helm values in multi-source apps) need a **manual sync of `root`**. Child apps auto-sync with `prune` + `selfHeal`, so `kubectl edit/scale` on managed objects gets reverted. Change git instead.
 - **Helm-via-Argo:** `monitoring` (kube-prometheus-stack), `authentik`, `loki` and `smartctl-exporter` are multi-source Applications. The Helm `valuesObject` lives **inline in `bootstrap/apps/platform-*.yaml`**. The second source (`platform/<x>`) carries the extra manifests and SOPS secrets. Edit Helm values in the bootstrap file, not in the leaf.
 - **Not managed by Argo:** the Traefik Helm release (`infrastructure/traefik/traefik-values.yaml`, ns `traefik`) and the cert-manager controller. Upgrade those with `helm upgrade`. The `cert-manager` Application only syncs the ClusterIssuer and its token.
-- **Argo itself:** `bootstrap/argocd` pins upstream v3.6.3 plus patches. An init-container installs ksops into the repo-server, and `argocd-cm` sets `kustomize.buildOptions: --enable-alpha-plugins --enable-exec`. The `argocd/sops-age` secret (software age key) is created by hand and is not in git.
+- **Argo itself:** `bootstrap/argocd` pins upstream v3.6.3 plus patches. An init-container installs ksops into the repo-server, and `argocd-cm` sets `kustomize.buildOptions: --enable-alpha-plugins --enable-exec --load-restrictor LoadRestrictionsNone`. The `argocd/sops-age` secret (software age key) is created by hand and is not in git. The `argocd/homelab-domain` secret (the real domain) is also created by hand; `tools/domain/subst.sh` swaps the `example.com` placeholder for it on every render, so hostnames in git are placeholders.
 - **Sync waves** (on the Applications): cert-manager −8 → cloudflared −7 → authentik 0 → monitoring 1 → apps/backups 10. An unhealthy early wave blocks later ones.
 
 **Secrets.** Pattern per leaf: `secret.enc.yaml` (a normal k8s Secret, only `data`/`stringData` encrypted per `.sops.yaml`) plus a `kind: ksops` generator listed under `generators:` in `kustomization.yaml`. Every file has three recipients: the in-cluster software key, the Mac Secure Enclave (Touch ID), and a YubiKey. Encrypting needs only the public recipients plus the `age-plugin-se`/`age-plugin-yubikey` binaries on PATH. Decrypting prompts for Touch ID or the YubiKey, so it can't run unattended. Never commit plaintext `secret.yaml`. Some leaves have several generators (e.g. `platform/authentik/*-secret-generator.yaml`).
