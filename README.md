@@ -80,6 +80,7 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - **Secrets you must provide:** [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 - **Work with secrets (SOPS):** [docs/SECRETS.md](docs/SECRETS.md)
 - **Backups & restore:** [docs/BACKUPS.md](docs/BACKUPS.md)
+- **Maintenance (full shutdown, power-on, single-node reboot):** [docs/MAINTENANCE.md](docs/MAINTENANCE.md)
 - **Authentication / SSO:** [docs/AUTH.md](docs/AUTH.md)
 - **Raspberry Pi worker (placement, rebuild/re-join):** [docs/RPI-NODE.md](docs/RPI-NODE.md)
 - **Logging (Loki):** [docs/LOGGING.md](docs/LOGGING.md)
