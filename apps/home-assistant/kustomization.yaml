@@ -4,3 +4,7 @@ kind: Kustomization
 # home-apps namespace is created by apps/namespace.yaml (aggregated below)
 resources:
   - app.yaml
+
+# Replace the example.com placeholder with the real domain (tools/domain).
+transformers:
+  - ../../tools/domain/transformer.yaml
