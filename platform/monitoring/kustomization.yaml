@@ -31,6 +31,14 @@ configMapGenerator:
       disableNameSuffixHash: true
       labels:
         grafana_dashboard: "1"
+  # UPS status (BLUETTI via NUT, from nut-exporter metrics).
+  - name: grafana-dashboard-ups-nut
+    files:
+      - dashboards/ups-nut.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
 
 # Replace the example.com placeholder with the real domain (tools/domain).
 transformers:
