@@ -18,7 +18,7 @@ jobs:
       KUSTOMIZE_FLAGS: --enable-alpha-plugins --enable-exec --load-restrictor LoadRestrictionsNone
       # tools/domain/subst.sh reads the domain from here. CI uses the placeholder,
       # so the rendered output keeps example.com and no real domain is needed.
-      HOMELAB_DOMAIN_FILE: ${{ runner.temp }}/homelab-domain
+      HOMELAB_DOMAIN_FILE: /tmp/homelab-domain
     steps:
       - uses: actions/checkout@v4
 
