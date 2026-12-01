@@ -1,4 +1,4 @@
-# Blueprint: domain-level forward-auth for *.gooddev.space
+# Blueprint: domain-level forward-auth for *.example.com
 #
 # Creates a ProxyProvider (forward-auth, domain level), an Application wrapper,
 # and assigns the provider to the embedded outpost.  Applied automatically by
@@ -18,7 +18,7 @@ data:
       name: homelab-forward-auth
     entries:
       # Authorization flow: implicit consent (no extra click for homelab apps).
-      # Domain-level proxy provider — one cookie for all *-homelab.gooddev.space.
+      # Domain-level proxy provider — one cookie for all *-homelab.example.com.
       - model: authentik_providers_proxy.proxyprovider
         id: forward-auth-provider
         state: present
@@ -27,9 +27,9 @@ data:
         attrs:
           authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
-          external_host: https://auth-homelab.gooddev.space
+          external_host: https://auth-homelab.example.com
           mode: forward_domain
-          cookie_domain: gooddev.space
+          cookie_domain: example.com
           skip_path_regex: ""
 
       # Application wrapper (required; policies can be attached later per-app).
@@ -52,5 +52,5 @@ data:
           providers:
             - !KeyOf forward-auth-provider
           config:
-            authentik_host: https://auth-homelab.gooddev.space
-            authentik_host_browser: https://auth-homelab.gooddev.space
+            authentik_host: https://auth-homelab.example.com
+            authentik_host_browser: https://auth-homelab.example.com

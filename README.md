@@ -3,7 +3,7 @@
 GitOps-managed [k3s](https://k3s.io) homelab on two nodes: an Intel NUC
 (`nuc-01`, `192.168.88.7`, control-plane) and a Raspberry Pi 5 worker (`rpi5`,
 `192.168.88.42`). Smart-home + media services, exposed to the internet
-through a Cloudflare Tunnel as `*-homelab.gooddev.space`.
+through a Cloudflare Tunnel as `*-homelab.example.com`.
 
 The repository is the source of truth. **[Argo CD](https://argo-cd.readthedocs.io)**
 reconciles the cluster to match `main`; secrets are committed encrypted with
@@ -41,7 +41,7 @@ apps/             # user workloads in the home-apps namespace
   qbittorrent/      Torrent client (hostNetwork, P2P bound to eno2, port 6881)
   jellyfin/         Media server (QuickSync; LAN via Traefik on eno2)
   samba/            SMB shares for /mnt/storage (hostNetwork, eno2, Authentik-managed users)
-  dashboard/        Landing page at homelab.gooddev.space
+  dashboard/        Landing page at homelab.example.com
   _backups/         restic → Backblaze B2 CronJobs (one per node)
 docs/             # architecture + runbooks
 ```
@@ -60,13 +60,13 @@ directory for extra manifests and secrets.
 
 | Host                                  | Service        | Auth                      |
 | ------------------------------------- | -------------- | ------------------------- |
-| `homeassistant-homelab.gooddev.space` | Home Assistant | HA native login           |
-| `jellyfin-homelab.gooddev.space`      | Jellyfin       | Authentik OIDC SSO + Quick Connect (TV) |
-| `qbittorrent-homelab.gooddev.space`   | qBittorrent    | Authentik forward-auth¹   |
-| `z2m-homelab.gooddev.space`           | Zigbee2MQTT    | Authentik forward-auth¹   |
-| `auth-homelab.gooddev.space`          | Authentik      | (the IdP itself)          |
-| `grafana-homelab.gooddev.space`       | Grafana        | Authentik OIDC SSO        |
-| `homelab.gooddev.space`               | Dashboard (links to all of the above) | Authentik forward-auth¹ |
+| `homeassistant-homelab.example.com` | Home Assistant | HA native login           |
+| `jellyfin-homelab.example.com`      | Jellyfin       | Authentik OIDC SSO + Quick Connect (TV) |
+| `qbittorrent-homelab.example.com`   | qBittorrent    | Authentik forward-auth¹   |
+| `z2m-homelab.example.com`           | Zigbee2MQTT    | Authentik forward-auth¹   |
+| `auth-homelab.example.com`          | Authentik      | (the IdP itself)          |
+| `grafana-homelab.example.com`       | Grafana        | Authentik OIDC SSO        |
+| `homelab.example.com`               | Dashboard (links to all of the above) | Authentik forward-auth¹ |
 
 ¹ Authentik SSO — see [docs/AUTH.md](docs/AUTH.md).
 

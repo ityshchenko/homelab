@@ -9,7 +9,7 @@ kept by the UDM's built-in SIEM server (UniFi UI), not forwarded into this clust
 | Loki (single binary, 14d retention, 10Gi PVC on nuc-01) | `bootstrap/apps/platform-loki.yaml` | `loki` (wave 1) |
 | Grafana datasource `Loki` | `grafana.additionalDataSources` in `bootstrap/apps/platform-monitoring.yaml` | `monitoring` |
 
-Grafana: https://grafana-homelab.gooddev.space (Explore → Loki).
+Grafana: https://grafana-homelab.example.com (Explore → Loki).
 
 ## Notes
 

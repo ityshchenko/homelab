@@ -124,10 +124,10 @@ spec:
               annotations:
                 cert-manager.io/cluster-issuer: letsencrypt-prod
               hosts:
-                - auth-homelab.gooddev.space
+                - auth-homelab.example.com
               tls:
                 - hosts:
-                    - auth-homelab.gooddev.space
+                    - auth-homelab.example.com
                   secretName: auth-homelab-tls
             # Idle ~720Mi on nuc-01 (was BestEffort).
             resources:

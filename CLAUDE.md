@@ -51,7 +51,7 @@ CI (`.github/workflows/validate.yaml`) runs `kustomize build` on every leaf unde
 
 **Secrets.** Pattern per leaf: `secret.enc.yaml` (a normal k8s Secret, only `data`/`stringData` encrypted per `.sops.yaml`) plus a `kind: ksops` generator listed under `generators:` in `kustomization.yaml`. Every file has three recipients: the in-cluster software key, the Mac Secure Enclave (Touch ID), and a YubiKey. Encrypting needs only the public recipients plus the `age-plugin-se`/`age-plugin-yubikey` binaries on PATH. Decrypting prompts for Touch ID or the YubiKey, so it can't run unattended. Never commit plaintext `secret.yaml`. Some leaves have several generators (e.g. `platform/authentik/*-secret-generator.yaml`).
 
-**Ingress / auth.** Public hosts are `*-homelab.gooddev.space`. They go through Cloudflare Tunnel (`infrastructure/cloudflared`, one replica per node) → Traefik → Ingress with `cert-manager.io/cluster-issuer: letsencrypt-prod`. Auth is Authentik in two styles:
+**Ingress / auth.** Public hosts are `*-homelab.example.com`. They go through Cloudflare Tunnel (`infrastructure/cloudflared`, one replica per node) → Traefik → Ingress with `cert-manager.io/cluster-issuer: letsencrypt-prod`. Auth is Authentik in two styles:
 - Traefik forward-auth middleware (`platform/authentik/forward-auth-middleware.yaml`) for qBittorrent, Z2M and the dashboard.
 - Native OIDC for Grafana and Jellyfin, plus LDAP outpost.
 

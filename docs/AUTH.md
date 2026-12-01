@@ -28,7 +28,7 @@ RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
   2025.10).
 - `authentik-secrets` (SOPS): `secret_key`, `postgresql_password`.
 - `authentik-ldap-outpost-token` (SOPS): API token for the LDAP outpost pod.
-- Ingress `auth-homelab.gooddev.space` with a cert-manager TLS cert.
+- Ingress `auth-homelab.example.com` with a cert-manager TLS cert.
 - Traefik `Middleware` `authentik-forward-auth` in `home-apps`.
 - Traefik `forwardedHeaders.trustedIPs` on the `web` and `websecure` entrypoints
   (in `infrastructure/traefik/traefik-values.yaml`) so Cloudflare's
@@ -63,7 +63,7 @@ all authenticated users can reach all apps).
 
 ## First-time setup
 
-1. **Initial admin.** Browse to `https://auth-homelab.gooddev.space/if/flow/initial-setup/`
+1. **Initial admin.** Browse to `https://auth-homelab.example.com/if/flow/initial-setup/`
    and set the `akadmin` password. (Or set `AUTHENTIK_BOOTSTRAP_PASSWORD` in the
    secret before the first deploy to skip this.)
 
@@ -114,7 +114,7 @@ all authenticated users can reach all apps).
   must hold the same values; re-encrypt both if you rotate them.
 - Grafana config: `grafana.ini` / `envValueFrom` in `bootstrap/apps/platform-monitoring.yaml`.
   The Traefik forward-auth middleware was removed from the Grafana ingress.
-- Redirect URI: `https://grafana-homelab.gooddev.space/login/generic_oauth`.
+- Redirect URI: `https://grafana-homelab.example.com/login/generic_oauth`.
 - Group membership is **not** owned by the blueprint; add users to `grafana-users` or
   `grafana-admins` in the Authentik UI.
 - After SSO is verified, the Cloudflare Access app for `grafana-` can be removed (see the
@@ -161,7 +161,7 @@ of `192.168.0.0/16` matched against the TCP peer address (X-Forwarded-For is ign
 SSO and Quick Connect use other endpoints and are unaffected. Verify after any change
 with `POST` probes to those paths: 403 from off-LAN, not 403 from the LAN.
 
-**LAN path:** all clients go through Traefik. `jellyfin-homelab.gooddev.space` has a
+**LAN path:** all clients go through Traefik. `jellyfin-homelab.example.com` has a
 UniFi local-DNS A record → `192.168.2.65` (eno2, 2.5G), so LAN streams (4K HDR,
 ~80 Mbps) use eno2. Remote access goes through Cloudflare and Authentik. See
 [NETWORKING.md](NETWORKING.md).
@@ -278,7 +278,7 @@ side so you don't have two auth gates:
 
 1. **Cloudflare Zero Trust dashboard → Access → Applications.** Delete (or disable)
    the Access applications/policies for `jellyfin-`, `qbittorrent-`, `z2m-`,
-   `grafana-`, `auth-homelab.gooddev.space`. Leave the **Tunnel** and the public
+   `grafana-`, `auth-homelab.example.com`. Leave the **Tunnel** and the public
    hostname routes intact — only the Access *policies* go.
 2. Confirm each host still prompts for login.
 3. Keep Home Assistant's handling as-is.

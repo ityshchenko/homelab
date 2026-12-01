@@ -13,7 +13,7 @@
 # app. Jellyfin reads the `groups` claim (scope mapping below) for roles.
 #
 # Plugin redirect URI (SSO plugin README, provider name = "authentik"):
-#   https://jellyfin-homelab.gooddev.space/sso/OID/redirect/authentik
+#   https://jellyfin-homelab.example.com/sso/OID/redirect/authentik
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -67,7 +67,7 @@ data:
           client_secret: !Env JELLYFIN_OIDC_CLIENT_SECRET
           redirect_uris:
             - matching_mode: strict
-              url: https://jellyfin-homelab.gooddev.space/sso/OID/redirect/authentik
+              url: https://jellyfin-homelab.example.com/sso/OID/redirect/authentik
               redirect_uri_type: authorization
           grant_types:
             - authorization_code
@@ -87,7 +87,7 @@ data:
         attrs:
           name: Jellyfin
           provider: !KeyOf jellyfin-oidc-provider
-          meta_launch_url: https://jellyfin-homelab.gooddev.space
+          meta_launch_url: https://jellyfin-homelab.example.com
 
       # Access policy: members of either group may log in.
       - model: authentik_policies_expression.expressionpolicy

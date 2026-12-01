@@ -78,7 +78,7 @@ See [SECRETS.md](SECRETS.md) for the full workflow. In short:
 
 1. Tunnel is created in the Cloudflare Zero Trust dashboard; the token is stored
    encrypted as `infrastructure/cloudflared/secret.enc.yaml` ⏳.
-2. Public hostnames (`*-homelab.gooddev.space`) map to the Traefik service
+2. Public hostnames (`*-homelab.example.com`) map to the Traefik service
    in the `traefik` namespace (`traefik.traefik:80`). Managed in the dashboard (or Terraform — see
    the reference repo noted in the plan).
 3. Deploy:
@@ -158,5 +158,5 @@ ssh-copy-id tihon@192.168.88.7
 kubectl --context homelab-cluster get nodes
 kubectl --context homelab-cluster -n argocd get applications      # all Synced/Healthy
 kubectl --context homelab-cluster get pods -A | grep -vE 'Running|Completed'   # empty
-curl -I https://homeassistant-homelab.gooddev.space               # 200/302 via tunnel
+curl -I https://homeassistant-homelab.example.com               # 200/302 via tunnel
 ```

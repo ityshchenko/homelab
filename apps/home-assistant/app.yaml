@@ -173,7 +173,7 @@ spec:
                 auth_providers: []
               auth_oidc:
                 client_id: homeassistant
-                discovery_url: https://auth-homelab.gooddev.space/application/o/homeassistant/.well-known/openid-configuration
+                discovery_url: https://auth-homelab.example.com/application/o/homeassistant/.well-known/openid-configuration
                 display_name: Authentik
                 roles:
                   admin: homeassistant-admins
@@ -315,10 +315,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - homeassistant-homelab.gooddev.space
+        - homeassistant-homelab.example.com
       secretName: homeassistant-homelab-tls
   rules:
-    - host: homeassistant-homelab.gooddev.space
+    - host: homeassistant-homelab.example.com
       http:
         paths:
           - path: /

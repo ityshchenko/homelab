@@ -19,7 +19,7 @@
 # hand in the Authentik UI are removed on the next blueprint apply.
 #
 # Discovery URL (set in apps/home-assistant configuration.yaml):
-#   https://auth-homelab.gooddev.space/application/o/homeassistant/.well-known/openid-configuration
+#   https://auth-homelab.example.com/application/o/homeassistant/.well-known/openid-configuration
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -78,7 +78,7 @@ data:
           client_id: homeassistant
           redirect_uris:
             - matching_mode: strict
-              url: https://homeassistant-homelab.gooddev.space/auth/oidc/callback
+              url: https://homeassistant-homelab.example.com/auth/oidc/callback
               redirect_uri_type: authorization
           grant_types:
             - authorization_code
@@ -99,7 +99,7 @@ data:
         attrs:
           name: Home Assistant
           provider: !KeyOf homeassistant-oidc-provider
-          meta_launch_url: https://homeassistant-homelab.gooddev.space
+          meta_launch_url: https://homeassistant-homelab.example.com
 
       # Access policy: members of either group may log in.
       - model: authentik_policies_expression.expressionpolicy

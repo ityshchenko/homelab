@@ -10,7 +10,7 @@
 # maps `grafana-admins` -> Admin role, `grafana-users` -> Viewer (role_attribute_path).
 #
 # Redirect URI (Grafana generic_oauth callback):
-#   https://grafana-homelab.gooddev.space/login/generic_oauth
+#   https://grafana-homelab.example.com/login/generic_oauth
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -63,7 +63,7 @@ data:
           client_secret: !Env GRAFANA_OIDC_CLIENT_SECRET
           redirect_uris:
             - matching_mode: strict
-              url: https://grafana-homelab.gooddev.space/login/generic_oauth
+              url: https://grafana-homelab.example.com/login/generic_oauth
               redirect_uri_type: authorization
           grant_types:
             - authorization_code
@@ -83,7 +83,7 @@ data:
         attrs:
           name: Grafana
           provider: !KeyOf grafana-oidc-provider
-          meta_launch_url: https://grafana-homelab.gooddev.space
+          meta_launch_url: https://grafana-homelab.example.com
 
       # Access policy: members of either group may log in.
       - model: authentik_policies_expression.expressionpolicy

@@ -13,14 +13,14 @@ This setup provides a complete smart home stack running on Kubernetes in namespa
 
 | Service | Internal Cluster URL | Ingress / LAN URL | Ports |
 |---|---|---|---|
-| **Home Assistant** | `homeassistant.home-apps:8123` | `https://homeassistant-homelab.gooddev.space`<br>`http://192.168.88.7:8123` | 8123 TCP |
-| **Zigbee2MQTT UI** | `zigbee2mqtt.home-apps:8080` | `https://z2m-homelab.gooddev.space` | 8080 TCP |
+| **Home Assistant** | `homeassistant.home-apps:8123` | `https://homeassistant-homelab.example.com`<br>`http://192.168.88.7:8123` | 8123 TCP |
+| **Zigbee2MQTT UI** | `zigbee2mqtt.home-apps:8080` | `https://z2m-homelab.example.com` | 8080 TCP |
 | **Mosquitto MQTT** | `mosquitto.home-apps:1883` | `192.168.88.42:1883` (runs on rpi5 since 2026-11-29) | 1883 TCP |
 
 > **Cloudflare Tunnel Reminder:**
 > In your Cloudflare Zero Trust Dashboard -> Networks -> Tunnels -> Public Hostnames, add:
-> - `homeassistant-homelab.gooddev.space` -> `HTTP -> traefik.traefik:80`
-> - `z2m-homelab.gooddev.space` -> `HTTP -> traefik.traefik:80`
+> - `homeassistant-homelab.example.com` -> `HTTP -> traefik.traefik:80`
+> - `z2m-homelab.example.com` -> `HTTP -> traefik.traefik:80`
 
 ---
 
@@ -53,7 +53,7 @@ re-applies the managed block. Keep the `tihon` HA password in KeePassXC.
 
 ## 1. Initial Home Assistant Setup
 
-1. Open `http://192.168.88.7:8123` or `https://homeassistant-homelab.gooddev.space`.
+1. Open `http://192.168.88.7:8123` or `https://homeassistant-homelab.example.com`.
 2. Follow the onboarding wizard to create your admin account.
 3. The MQTT integration is **managed, not clicked**. Mosquitto has `allow_anonymous false`, and HA 2026.x
    no longer imports broker settings from YAML. The `init-config` container therefore writes the MQTT
@@ -82,7 +82,7 @@ re-applies the managed block. Keep the `tihon` HA password in KeePassXC.
 
 ## 3. Pairing Moes Floor Heating Thermostats (5x)
 
-1. Open the Zigbee2MQTT Web UI at `https://z2m-homelab.gooddev.space`.
+1. Open the Zigbee2MQTT Web UI at `https://z2m-homelab.example.com`.
 2. Click **Permit Join (All)** in the top right corner.
 3. Put your Moes thermostat into pairing mode (typically power off, then hold the temperature up/down or mode button until the Zigbee/WiFi indicator flashes rapidly).
 4. Zigbee2MQTT will pair the device and configure the Tuya climate schema.
@@ -107,7 +107,7 @@ re-applies the managed block. Keep the `tihon` HA password in KeePassXC.
 The official BLUETTI integration (`bluetti-official/bluetti-home-assistant`) and **HACS** (Home Assistant Community Store) are now pre-installed in `/config/custom_components/`.
 
 To add BLUETTI:
-1. Open `https://homeassistant-homelab.gooddev.space/`.
+1. Open `https://homeassistant-homelab.example.com/`.
 2. Hard-refresh the page (`Ctrl + F5` or `Cmd + Shift + R`) so your browser loads newly registered custom components.
 3. Go to **Settings -> Devices & Services -> Add Integration**.
 4. Type **BLUETTI** in the search bar and click it.

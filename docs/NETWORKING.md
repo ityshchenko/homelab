@@ -46,7 +46,7 @@ qBittorrent) aren't affected. If this matters, mark connections that arrive on e
   `maxSurge: 0` because a second pod could never get the hostPorts.
 
 ### Jellyfin (`apps/jellyfin`): plain pod network
-- UniFi local DNS: `jellyfin-homelab.gooddev.space` A → `192.168.2.65`. LAN clients go
+- UniFi local DNS: `jellyfin-homelab.example.com` A → `192.168.2.65`. LAN clients go
   through Traefik on eno2 with the Let's Encrypt cert, at up to 2.5G. Off-LAN clients
   resolve to Cloudflare.
 - DLNA and auto-discovery (UDP 1900/7359) don't cross the pod network. Clients use the

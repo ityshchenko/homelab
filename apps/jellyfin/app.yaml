@@ -21,7 +21,7 @@ data:
           </key>
           <value>
             <PluginConfiguration>
-            <OidEndpoint>https://auth-homelab.gooddev.space/application/o/jellyfin-oidc/</OidEndpoint>
+            <OidEndpoint>https://auth-homelab.example.com/application/o/jellyfin-oidc/</OidEndpoint>
             <OidClientId>${OIDC_CLIENT_ID}</OidClientId>
             <OidSecret>${OIDC_CLIENT_SECRET}</OidSecret>
             <Enabled>true</Enabled>
@@ -72,7 +72,7 @@ data:
   branding.xml: |
     <?xml version="1.0" encoding="utf-8"?>
     <BrandingOptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-      <LoginDisclaimer>&lt;form action="https://jellyfin-homelab.gooddev.space/sso/OID/start/authentik"&gt;&lt;button class="raised block emby-button button-submit" type="submit"&gt;Sign in with Authentik&lt;/button&gt;&lt;/form&gt;</LoginDisclaimer>
+      <LoginDisclaimer>&lt;form action="https://jellyfin-homelab.example.com/sso/OID/start/authentik"&gt;&lt;button class="raised block emby-button button-submit" type="submit"&gt;Sign in with Authentik&lt;/button&gt;&lt;/form&gt;</LoginDisclaimer>
       <CustomCss></CustomCss>
       <SplashscreenEnabled>false</SplashscreenEnabled>
     </BrandingOptions>
@@ -377,10 +377,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - jellyfin-homelab.gooddev.space
+        - jellyfin-homelab.example.com
       secretName: jellyfin-homelab-tls
   rules:
-    - host: jellyfin-homelab.gooddev.space
+    - host: jellyfin-homelab.example.com
       http:
         paths:
           - path: /
@@ -426,7 +426,7 @@ spec:
   routes:
     - kind: Rule
       priority: 1000
-      match: Host(`jellyfin-homelab.gooddev.space`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
+      match: Host(`jellyfin-homelab.example.com`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
       middlewares:
         - name: jellyfin-block-local-login
           namespace: home-apps
@@ -445,7 +445,7 @@ spec:
   routes:
     - kind: Rule
       priority: 1000
-      match: Host(`jellyfin-homelab.gooddev.space`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
+      match: Host(`jellyfin-homelab.example.com`) && PathRegexp(`(?i)^/users/(authenticatebyname|[^/]+/authenticate)/?$`)
       middlewares:
         - name: jellyfin-block-local-login
           namespace: home-apps

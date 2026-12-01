@@ -172,10 +172,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - qbittorrent-homelab.gooddev.space
+        - qbittorrent-homelab.example.com
       secretName: qbittorrent-homelab-tls
   rules:
-    - host: qbittorrent-homelab.gooddev.space
+    - host: qbittorrent-homelab.example.com
       http:
         paths:
           - path: /

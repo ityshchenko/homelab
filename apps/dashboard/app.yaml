@@ -72,10 +72,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - homelab.gooddev.space
+        - homelab.example.com
       secretName: homelab-tls
   rules:
-    - host: homelab.gooddev.space
+    - host: homelab.example.com
       http:
         paths:
           - path: /

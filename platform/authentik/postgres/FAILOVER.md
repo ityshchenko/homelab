@@ -31,7 +31,7 @@ in bootstrap/apps/platform-authentik.yaml. That needs a restart of the legacy pr
    `kubectl -n authentik apply -f platform/authentik/postgres/service.yaml`
    `kubectl -n authentik patch endpoints authentik-postgresql --type merge -p '{"subsets":[{"addresses":[{"ip":"192.168.88.42"}],"ports":[{"name":"postgres","port":5432,"protocol":"TCP"}]}]}'`
    If the Bitnami Service still exists, remove it first, in the same change.
-4. Scale Authentik back up. Check login at auth-homelab.gooddev.space.
+4. Scale Authentik back up. Check login at auth-homelab.example.com.
 5. Set `DB_ROLE` on rpi5 to primary and on nuc-01 to standby in statefulsets.yaml, commit, and sync.
 6. Rebuild NUC as standby of rpi5: scale `authentik-pg-nuc` to 0, wipe its PVC data
    (`/var/lib/postgresql/data/pgdata`), scale back up. It runs pg_basebackup from 192.168.88.42.
