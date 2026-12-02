@@ -66,18 +66,32 @@ spec:
               resources:
                 requests:
                   memory: 64Mi
-              nodeSelector:
-                kubernetes.io/hostname: rpi5
               # Full alertmanager.yaml (Telegram receiver) from the SOPS secret in
               # platform/monitoring. Replaces the chart's default null-only config.
               configSecret: alertmanager-telegram-config
+              # Longhorn, not pinned: the UPS alerts go through here, so it must run
+              # when rpi5 is gone. A new claim name (alertmanager-lh) keeps the old
+              # local-path PVC on rpi5 untouched. Silences are the only state lost.
               storage:
                 volumeClaimTemplate:
+                  metadata:
+                    name: alertmanager-lh
                   spec:
+                    storageClassName: longhorn
                     accessModes: ["ReadWriteOnce"]
                     resources:
                       requests:
                         storage: 2Gi
+              affinity:
+                nodeAffinity:
+                  preferredDuringSchedulingIgnoredDuringExecution:
+                    - weight: 100
+                      preference:
+                        matchExpressions:
+                          - key: kubernetes.io/hostname
+                            operator: In
+                            values:
+                              - nuc-01
           # Small exporters/operator: all were BestEffort. Live working sets in comments.
           prometheusOperator:
             resources:
