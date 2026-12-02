@@ -229,7 +229,9 @@ spec:
               # 6. NUT config entry (BLUETTI via the nut Service, read-only upsd user `homeassistant`).
               # Same reconcile rules as MQTT: created if missing, data refreshed on every start.
               # Password comes from env NUT_PASSWORD (nut-users secret, key ha-password), never from git.
-              nut_password = os.environ.get("NUT_PASSWORD", "")
+              # strip(): a trailing newline in the secret makes upsd answer an extra ERR line,
+              # which breaks every following NUT command (see docs/NUT.md).
+              nut_password = os.environ.get("NUT_PASSWORD", "").strip()
               if not nut_password:
                   print("NUT_PASSWORD not set; skipping NUT config entry")
               elif not entries_file.exists():

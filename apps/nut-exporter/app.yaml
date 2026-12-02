@@ -9,6 +9,11 @@
 #   network_ups_tools_ups_status{flag="OB"}   1 when on battery
 #   network_ups_tools_battery_charge          percent
 #
+# The ha-password value in the SOPS secret currently ends with a newline. upsd
+# then answers an extra `ERR UNKNOWN-COMMAND` and go.nut fails on every scrape.
+# The entrypoint below strips it before starting the exporter. Once the secret is
+# re-encrypted without the newline (docs/NUT.md), this wrapper is a no-op and can go.
+#
 # Runs on the cluster network. It reaches upsd through the nut Service, so it
 # does not need hostNetwork. Multi-arch image, so it can run on rpi5 or nuc-01.
 apiVersion: apps/v1
@@ -43,6 +48,16 @@ spec:
       containers:
         - name: nut-exporter
           image: docker.io/druggeri/nut_exporter:3.3.0
+          # Strip the trailing newline from the secret value, then exec the exporter with the args below.
+          # $0 is a placeholder name, so "$@" is exactly the args list.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              NUT_EXPORTER_PASSWORD=$(printf %s "$NUT_EXPORTER_PASSWORD" | tr -d '\n')
+              export NUT_EXPORTER_PASSWORD
+              exec /nut_exporter "$@"
+            - nut-exporter
           args:
             - --nut.server=nut.home-apps.svc.cluster.local
             - --nut.serverport=3493

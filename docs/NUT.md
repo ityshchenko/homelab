@@ -50,6 +50,16 @@ sops apps/nut/secret.enc.yaml
 
 Generate the password with `openssl rand -base64 24`. Don't paste it into chat.
 
+**The value must not end with a newline.** upsd treats an empty line as a command and
+answers `ERR UNKNOWN-COMMAND`. Clients (HA's aionut, the exporter's go.nut) then read
+that error as the reply to their next command, so every later step fails. The symptoms
+are an empty HA device list and `Failure instantiating the UPS: upsd doesn't recognize
+the requested command` in the exporter log, while `upsc` works fine. In the sops editor,
+write `ha-password: <value>` on one line. Don't use a `|` block scalar, which adds a
+trailing newline. Check the length with
+`kubectl ... get secret nut-users -o jsonpath='{.data.ha-password}' | base64 -d | wc -c`:
+it should be the password length, not one more.
+
 ## Home Assistant
 
 The `init-config` container in `apps/home-assistant/app.yaml` (step 6) reconciles
