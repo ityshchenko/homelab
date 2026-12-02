@@ -15,7 +15,11 @@ This setup provides a complete smart home stack running on Kubernetes in namespa
 |---|---|---|---|
 | **Home Assistant** | `homeassistant.home-apps:8123` | `https://homeassistant-homelab.example.com`<br>`http://192.168.88.7:8123` | 8123 TCP |
 | **Zigbee2MQTT UI** | `zigbee2mqtt.home-apps:8080` | `https://z2m-homelab.example.com` | 8080 TCP |
-| **Mosquitto MQTT** | `mosquitto.home-apps:1883` | `192.168.88.42:1883` (runs on rpi5 since 2026-11-29) | 1883 TCP |
+| **Mosquitto MQTT** | `mosquitto.home-apps:1883` | `192.168.88.7:1883` (nuc-01, moved 2026-12-02; was rpi5 `192.168.88.42`) | 1883 TCP |
+
+LAN MQTT clients that were set to `192.168.88.42:1883` must point at `192.168.88.7:1883`.
+Check every device that uses MQTT directly (not via Home Assistant): the repo doesn't
+list them.
 
 > **Cloudflare Tunnel Reminder:**
 > In your Cloudflare Zero Trust Dashboard -> Networks -> Tunnels -> Public Hostnames, add:
