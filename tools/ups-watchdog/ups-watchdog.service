@@ -1,5 +1,5 @@
 # Installed on each node as /etc/systemd/system/ups-watchdog.service.
-# Per-host arguments live in /etc/default/ups-watchdog (see rpi5.env and nuc-01.env).
+# Per-host arguments live in /etc/default/ups-watchdog (see rpi5.conf and nuc-01.conf).
 [Unit]
 Description=BLUETTI low-battery shutdown watchdog
 After=network-online.target

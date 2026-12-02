@@ -157,7 +157,7 @@ Install (rpi5 is installed in dry-run; `--dry-run` is removed once the NUT move 
 # On each node. The env file holds the per-host arguments.
 sudo install -m 755 tools/ups-watchdog/ups_watchdog.py /usr/local/sbin/ups_watchdog.py
 sudo install -m 644 tools/ups-watchdog/ups-watchdog.service /etc/systemd/system/
-sudo install -m 644 tools/ups-watchdog/<node>.env /etc/default/ups-watchdog   # rpi5.env or nuc-01.env
+sudo install -m 644 tools/ups-watchdog/<node>.conf /etc/default/ups-watchdog   # rpi5.conf or nuc-01.conf
 sudo systemctl daemon-reload && sudo systemctl enable --now ups-watchdog
 journalctl -u ups-watchdog -f
 ```
