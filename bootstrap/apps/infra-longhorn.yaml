@@ -15,6 +15,10 @@ metadata:
     argocd.argoproj.io/sync-wave: "-6"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
+    # Argo adds these itself when the chart has pre-delete hooks (Longhorn uninstall).
+    # Declared here so root stays in sync with the live Application.
+    - pre-delete-finalizer.argocd.argoproj.io
+    - pre-delete-finalizer.argocd.argoproj.io/cleanup
 spec:
   project: default
   source:
