@@ -5,7 +5,7 @@ and how to restart a single node. The order matters for three things:
 
 - **Argo CD self-heal** reverts any `kubectl scale` on an auto-synced app within
   minutes. Pause the Argo application controller first.
-- **Authentik Postgres** is a hand-rolled primary (rpi5) / standby (nuc-01) pair. Stop
+- **Authentik Postgres** is a hand-rolled primary (nuc-01) / standby (rpi5) pair. Stop
   writes before stopping the database, and start the primary before the standby. See
   [platform/authentik/postgres/FAILOVER.md](../platform/authentik/postgres/FAILOVER.md).
 - **The datastore is SQLite** (`state.db` on nuc-01), not etcd. There is no
@@ -112,12 +112,12 @@ kubectl --context homelab-cluster get nodes      # nuc-01 Ready, then rpi5 Ready
 ### 2. Start Postgres by hand: primary first
 
 `authentik-postgres` is a manual-sync Argo app, so its StatefulSets stay at zero until
-you bring them back. Start the primary (rpi5) before the standby (nuc-01).
+you bring them back. Start the primary (nuc-01) before the standby (rpi5).
 
 ```bash
-kubectl --context homelab-cluster -n authentik scale statefulset authentik-pg-rpi5 --replicas=1
-kubectl --context homelab-cluster -n authentik rollout status statefulset authentik-pg-rpi5
-kubectl --context homelab-cluster -n authentik logs authentik-pg-rpi5-0 | grep pg-entrypoint
+kubectl --context homelab-cluster -n authentik scale statefulset authentik-pg-nuc --replicas=1
+kubectl --context homelab-cluster -n authentik rollout status statefulset authentik-pg-nuc
+kubectl --context homelab-cluster -n authentik logs authentik-pg-nuc-0 | grep pg-entrypoint
 # expect: mode: primary (ALLOW_PRIMARY present)
 
 kubectl --context homelab-cluster -n authentik scale statefulset authentik-pg-nuc --replicas=1
@@ -167,11 +167,10 @@ needs pausing, because the rest of the cluster keeps the desired state.
 ssh rpi5 'sudo reboot'
 ```
 
-Down for the reboot: the Authentik **primary**, so SSO login fails until rpi5 is back.
-Also Mosquitto, Zigbee2MQTT, Grafana and Alertmanager, which have hard node pins to
-rpi5. The primary restarts on its own because the standby does not fence it. If rpi5 is
-gone for longer than a short reboot, follow the failover steps in
-[FAILOVER.md](../platform/authentik/postgres/FAILOVER.md) instead of waiting.
+Down for the reboot: only the Postgres **standby** and small rpi5 apps. The Authentik
+primary, Mosquitto, Zigbee2MQTT, Grafana and Alertmanager now run on nuc-01, so SSO and
+MQTT keep working. The standby catches up when rpi5 returns. If rpi5 is gone for longer
+than a short reboot, there's nothing to fail over: the primary is already on nuc-01.
 
 ### nuc-01
 

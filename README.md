@@ -32,12 +32,12 @@ infrastructure/   # cluster-wide services, reconciled first (sync-waves)
   cloudflared/      Cloudflare Tunnel deployment
 platform/         # shared platform services
   authentik/        Authentik IdP: blueprints, forward-auth middleware, LDAP outpost
-    postgres/         Authentik Postgres primary (rpi5) + streaming standby (nuc-01)
+    postgres/         Authentik Postgres primary (nuc-01) + streaming standby (rpi5)
   monitoring/       extra manifests/secrets for kube-prometheus-stack (Grafana, Alertmanager→Telegram)
 apps/             # user workloads in the home-apps namespace
   home-assistant/   Home Assistant + OneDrive backup CronJob
-  mosquitto/        MQTT broker (rpi5)
-  zigbee2mqtt/      Zigbee bridge (rpi5, SLZB-06MU coordinator over TCP)
+  mosquitto/        MQTT broker (nuc-01)
+  zigbee2mqtt/      Zigbee bridge (nuc-01, SLZB-06MU coordinator over TCP)
   qbittorrent/      Torrent client (hostNetwork, P2P bound to eno2, port 6881)
   jellyfin/         Media server (QuickSync; LAN via Traefik on eno2)
   samba/            SMB shares for /mnt/storage (hostNetwork, eno2, Authentik-managed users)
@@ -100,5 +100,5 @@ The dashboard's service list is hand-maintained in `apps/dashboard/index.html`
 - The `root` app is synced **manually**. After changing anything in `bootstrap/apps/`
   (adding apps, Helm values), sync `root`. Child apps auto-sync.
 - Workloads that need `eno2`, `/mnt/storage`, QuickSync or amd64 are pinned to
-  `nuc-01`. Stateful pods on rpi5 use a hard `nodeSelector`, because local-path
-  volumes are node-bound.
+  `nuc-01`, so these keep running when rpi5 is down. rpi5 runs small apps and the
+  Postgres standby. local-path volumes are node-bound, so moving one needs a data copy.
