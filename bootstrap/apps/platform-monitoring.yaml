@@ -132,8 +132,11 @@ spec:
             persistence:
               enabled: true
               existingClaim: grafana-data-lh
+            # rollingUpdate must be null: the live Deployment still has the RollingUpdate
+            # sub-fields, and the API rejects them next to type Recreate.
             deploymentStrategy:
               type: Recreate
+              rollingUpdate: null
             affinity:
               nodeAffinity:
                 preferredDuringSchedulingIgnoredDuringExecution:
