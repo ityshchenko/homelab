@@ -91,6 +91,10 @@ These are not in the repo because automations live in HA's storage.
 scrapes `nut.home-apps:3493` as `homeassistant`. The ServiceMonitor passes
 `?ups=bluetti` because the exporter takes the UPS name as a query parameter.
 
+Rated: 2.4 kW AC output, 2.3 kWh battery. The dashboard hardcodes these: the load gauge
+scales to 2400 W, the consumption graph draws a line at 2400 W, and "Stored energy" is
+`battery.charge / 100 × 2.3`. If the hardware changes, update those in `ups-nut.json`.
+
 Power metrics (dashboard "Homelab / UPS", rows at the bottom):
 
 | Metric | Source | Meaning |
