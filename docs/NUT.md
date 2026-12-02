@@ -125,7 +125,42 @@ curl -s 'localhost:9199/ups_metrics?ups=bluetti' | grep network_ups_tools_batter
 
 ## Placement
 
-`nut`, `nut-exporter` and `homeassistant` all prefer rpi5 with soft affinity.
-They fall back to nuc-01. Pod-network egress can't reach VLAN 3, so `nut` and
-HA run on the host network. The exporter only talks to the cluster Service, so it
-uses the pod network.
+`nut` is **required** on nuc-01. The shutdown order depends on it: the NUC must be
+the last node down, and both watchdogs read the NUT server, so it can't live on the
+node that goes first. Pod-network egress can't reach VLAN 3, so `nut` runs on the host
+network. `nut-exporter` prefers rpi5 and `homeassistant` prefers rpi5, both with soft
+affinity. They fall back to nuc-01. They reach NUT through the Service, so the pod
+network is fine for them.
+
+## Host shutdown watchdog
+
+`tools/ups-watchdog/ups_watchdog.py` runs as a systemd service on each node. It polls
+the NUT server with `LIST VAR` (reads need no login). It powers its host off when the
+BLUETTI is on battery (`OB`) and the charge is at or below the threshold for three polls
+in a row (30 s).
+
+| Node | Threshold | Reads NUT from | Shutdown sequence |
+|---|---|---|---|
+| rpi5 (worker) | 10% | `192.168.88.7:3493` | `k3s-agent` stop, `poweroff` |
+| nuc-01 (control plane) | 7% | `127.0.0.1:3493` | `k3s` stop, wait for rpi5 SSH to close (max 5 min), `poweroff` |
+
+rpi5 goes first at 10%. The NUC follows at 7%, and it waits for rpi5 to be gone. The
+NUC runs the NUT server itself, so it keeps its data source until the last moment.
+
+Safety rules in the script:
+- No action when the NUT server is unreachable (`NUT read failed`) or `ups.status` is
+  `OFF`, which is the poller's "no data" state. Only `OB` can trigger a shutdown.
+- A single low reading doesn't trigger it. Three consecutive low polls are required.
+
+Install (rpi5 is installed in dry-run; `--dry-run` is removed once the NUT move is live):
+```bash
+# On each node. The env file holds the per-host arguments.
+sudo install -m 755 tools/ups-watchdog/ups_watchdog.py /usr/local/sbin/ups_watchdog.py
+sudo install -m 644 tools/ups-watchdog/ups-watchdog.service /etc/systemd/system/
+sudo install -m 644 tools/ups-watchdog/<node>.env /etc/default/ups-watchdog   # rpi5.env or nuc-01.env
+sudo systemctl daemon-reload && sudo systemctl enable --now ups-watchdog
+journalctl -u ups-watchdog -f
+```
+
+Test without touching power: `--dry-run` logs `dry-run: would stop ... and power off`
+instead of acting. A standalone check of the decision logic is in the script's docstring.
