@@ -46,7 +46,7 @@ spec:
       labels:
         app: homeassistant
     spec:
-      # Prefer rpi5, fall back to nuc-01. Config is on Longhorn (replicated on both
+      # Prefer nuc-01, fall back to rpi5. Config is on Longhorn (replicated on both
       # nodes), so either node can run HA. hostNetwork stays on.
       affinity:
         nodeAffinity:
@@ -57,7 +57,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - rpi5
+                      - nuc-01
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       initContainers:

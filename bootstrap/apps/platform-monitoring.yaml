@@ -66,18 +66,32 @@ spec:
               resources:
                 requests:
                   memory: 64Mi
-              nodeSelector:
-                kubernetes.io/hostname: rpi5
               # Full alertmanager.yaml (Telegram receiver) from the SOPS secret in
               # platform/monitoring. Replaces the chart's default null-only config.
               configSecret: alertmanager-telegram-config
+              # Longhorn, not pinned: the UPS alerts go through here, so it must run
+              # when rpi5 is gone. A new claim name (alertmanager-lh) keeps the old
+              # local-path PVC on rpi5 untouched. Silences are the only state lost.
               storage:
                 volumeClaimTemplate:
+                  metadata:
+                    name: alertmanager-lh
                   spec:
+                    storageClassName: longhorn
                     accessModes: ["ReadWriteOnce"]
                     resources:
                       requests:
                         storage: 2Gi
+              affinity:
+                nodeAffinity:
+                  preferredDuringSchedulingIgnoredDuringExecution:
+                    - weight: 100
+                      preference:
+                        matchExpressions:
+                          - key: kubernetes.io/hostname
+                            operator: In
+                            values:
+                              - nuc-01
           # Small exporters/operator: all were BestEffort. Live working sets in comments.
           prometheusOperator:
             resources:
@@ -112,12 +126,24 @@ spec:
                 access: proxy
                 url: http://loki.monitoring.svc.cluster.local:3100
                 isDefault: false
-            # Data lives on rpi5 (PVC defined in platform/monitoring/grafana-pvc.yaml).
+            # Data on Longhorn (PVC grafana-data-lh in platform/monitoring/grafana-pvc.yaml).
+            # Not pinned to a node: prefers nuc-01, falls back to rpi5. Recreate, because
+            # an RWO volume can't attach to the new pod while the old one still holds it.
             persistence:
               enabled: true
-              existingClaim: grafana-data-v2
-            nodeSelector:
-              kubernetes.io/hostname: rpi5
+              existingClaim: grafana-data-lh
+            deploymentStrategy:
+              type: Recreate
+            affinity:
+              nodeAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    preference:
+                      matchExpressions:
+                        - key: kubernetes.io/hostname
+                          operator: In
+                          values:
+                            - nuc-01
             # Authentik OIDC client (SOPS secret grafana-oidc-secret, monitoring ns).
             envValueFrom:
               GF_AUTH_GENERIC_OAUTH_CLIENT_ID:

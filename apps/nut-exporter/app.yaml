@@ -50,7 +50,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - rpi5
+                      - nuc-01
       containers:
         - name: nut-exporter
           image: docker.io/druggeri/nut_exporter:3.3.0
