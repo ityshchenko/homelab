@@ -14,8 +14,9 @@ metadata:
   labels:
     app: authentik-pg
 spec:
+  # Held at 0 during the NUC cutover: its data dir must not start as a second primary.
   serviceName: authentik-pg-rpi5
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: authentik-pg
@@ -100,11 +101,8 @@ metadata:
   labels:
     app: authentik-pg
 spec:
-  # Off. The NUC move did not complete: its volume holds a partial copy, and the
-  # NUC cannot finish Postgres startup (checkpoint signal fails with EPERM).
-  # rpi5 stays primary. Re-enable only after the NUC volume is rebuilt.
   serviceName: authentik-pg-nuc
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: authentik-pg
@@ -122,12 +120,22 @@ spec:
       containers:
         - name: postgres
           image: docker.io/library/postgres:17.11-trixie
+          # Ubuntu's containerd AppArmor profile (cri-containerd.apparmor.d) denies the
+          # signals Postgres sends between its own processes (checkpoint request,
+          # signal=usr1). Denied in the kernel log on nuc-01, so the checkpoint fails
+          # with "Permission denied" and startup never completes. Unconfined for this
+          # container only. Other pods on nuc-01 keep the default profile.
+          securityContext:
+            appArmorProfile:
+              type: Unconfined
           command: ["/bin/bash", "/entrypoint/entrypoint.sh"]
           env:
+            # NUC is primary (2026-12-02). Its volume was cleared, so the first start
+            # runs initdb. The authentik dump is restored after the sync.
             - name: DB_ROLE
-              value: standby
+              value: primary
             - name: PRIMARY_HOST
-              value: "192.168.88.42" # rpi5; change to 192.168.88.7 only if the NUC is primary
+              value: "" # unused while primary
             - name: PEER_HOST
               value: "192.168.88.42" # rpi5; fence check only, see entrypoint.yaml
             - name: PGDATA
