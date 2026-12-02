@@ -14,9 +14,8 @@ metadata:
   labels:
     app: authentik-pg
 spec:
-  # Held at 0 during the NUC cutover: its data dir must not start as a second primary.
   serviceName: authentik-pg-rpi5
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: authentik-pg
@@ -38,11 +37,12 @@ spec:
           image: docker.io/library/postgres:17.11-trixie
           command: ["/bin/bash", "/entrypoint/entrypoint.sh"]
           env:
-            # Primary since cutover (step 2). Data dir has ALLOW_PRIMARY, so it starts writable.
+            # Standby of the NUC primary since 2026-12-02. The old primary's data dir and
+            # ALLOW_PRIMARY were archived, so the empty dir runs pg_basebackup from nuc-01.
             - name: DB_ROLE
-              value: primary
+              value: standby
             - name: PRIMARY_HOST
-              value: "" # unused while primary
+              value: "192.168.88.7" # nuc-01 (primary)
             - name: PEER_HOST
               value: "192.168.88.7" # nuc-01; fence check only, see entrypoint.yaml
             - name: PGDATA
