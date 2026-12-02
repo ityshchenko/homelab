@@ -19,6 +19,14 @@ data:
   # Container entrypoint: start the user applier, then the image's normal init + runit.
   start.sh: |
     #!/bin/sh
+    # smbd and avahi only bind addresses that exist at startup. After a NUC reboot eno2 can
+    # come up after the pod, so wait for the LAN address (max 300s). If it never appears,
+    # start anyway: the liveness probe then restarts the container until eno2 is back.
+    for i in $(seq 1 300); do
+      grep -q '|-- 192.168.2.65$' /proc/net/fib_trie && break
+      sleep 1
+    done
+    grep -q '|-- 192.168.2.65$' /proc/net/fib_trie || echo ">> WAIT: 192.168.2.65 not present after 300s, starting anyway"
     /scripts/apply-users.sh &
     exec /container/scripts/entrypoint.sh runsvdir -P /container/config/runit
 
@@ -332,12 +340,15 @@ spec:
               memory: 1Gi
           livenessProbe:
             exec:
-              # runit services up (image healthcheck) and the user applier still looping.
+              # runit services up (image healthcheck), the user applier still looping, and
+              # smbd listening on the eno2 address. The last check restarts the container if
+              # smbd lost the LAN bind (eno2 flap). The pod shares the host network, so this
+              # tests the real LAN address. While eno2 is down, expect warnings in events.
               command:
                 - /bin/sh
                 - -c
-                - /container/scripts/docker-healthcheck.sh && [ -n "$(find /tmp/apply-heartbeat -mmin -2)" ]
-            initialDelaySeconds: 60
+                - /container/scripts/docker-healthcheck.sh && [ -n "$(find /tmp/apply-heartbeat -mmin -2)" ] && nc -z -w 2 192.168.2.65 445
+            initialDelaySeconds: 120
             periodSeconds: 30
             failureThreshold: 4
           volumeMounts:
