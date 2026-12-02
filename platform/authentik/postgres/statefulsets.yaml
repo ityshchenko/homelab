@@ -15,7 +15,10 @@ metadata:
     app: authentik-pg
 spec:
   serviceName: authentik-pg-rpi5
-  replicas: 1
+  # Off during the move to the NUC primary. Its data dir was renamed aside
+  # (pgdata.pre-cutover-20261202), so starting it as primary would initdb an empty,
+  # writable database. Comes back as a standby of the NUC in the next step.
+  replicas: 0
   selector:
     matchLabels:
       app: authentik-pg
@@ -121,10 +124,12 @@ spec:
           image: docker.io/library/postgres:17.11-trixie
           command: ["/bin/bash", "/entrypoint/entrypoint.sh"]
           env:
+            # NUC is primary since the move (2026-12-02). The data dir was re-initialised,
+            # so this starts a fresh primary (initdb + ALLOW_PRIMARY). Restore the dump after.
             - name: DB_ROLE
-              value: standby
+              value: primary
             - name: PRIMARY_HOST
-              value: "192.168.88.42" # rpi5; change to 192.168.88.7 only if the NUC is primary
+              value: "" # unused while primary
             - name: PEER_HOST
               value: "192.168.88.42" # rpi5; fence check only, see entrypoint.yaml
             - name: PGDATA
