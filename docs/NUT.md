@@ -132,35 +132,71 @@ network. `nut-exporter` prefers rpi5 and `homeassistant` prefers rpi5, both with
 affinity. They fall back to nuc-01. They reach NUT through the Service, so the pod
 network is fine for them.
 
-## Host shutdown watchdog
+## Host shutdown
 
-`tools/ups-watchdog/ups_watchdog.py` runs as a systemd service on each node. It polls
-the NUT server with `LIST VAR` (reads need no login). It powers its host off when the
-BLUETTI is on battery (`OB`) and the charge is at or below the threshold for three polls
-in a row (30 s).
+Two mechanisms, one per node:
 
-| Node | Threshold | Reads NUT from | Shutdown sequence |
+| Node | Mechanism | Threshold | Shutdown sequence |
 |---|---|---|---|
-| rpi5 (worker) | 10% | `192.168.88.7:3493` | `k3s-agent` stop, `poweroff` |
-| nuc-01 (control plane) | 7% | `127.0.0.1:3493` | `k3s` stop, wait for rpi5 SSH to close (max 5 min), `poweroff` |
+| rpi5 (worker) | NUT `upsmon` (`nut-client`), secondary, reads `bluetti@192.168.88.7` | `LB` flag (10%, set by the poller) | `k3s-agent` stop, `sync`, `poweroff` |
+| nuc-01 (control plane) | `tools/ups-watchdog` (systemd, polls `127.0.0.1:3493`) | 7% | `k3s` stop, wait for rpi5 SSH to close (max 5 min), `poweroff` |
 
 rpi5 goes first at 10%. The NUC follows at 7%, and it waits for rpi5 to be gone. The
 NUC runs the NUT server itself, so it keeps its data source until the last moment.
+
+### rpi5: upsmon (`tools/nut-upsmon/`)
+
+upsmon runs `SHUTDOWNCMD "/usr/local/sbin/nut-shutdown"` when the UPS reports `OB LB`.
+The `LB` flag comes from the poller at 10% on battery. upsmon can't use the NUC's 7%
+threshold, so rpi5 shuts down at 10% and the NUC at 7%.
+
+Files on rpi5 (none of them are in git except the templates):
+
+| Path | Mode | Content |
+|---|---|---|
+| `/etc/nut/nut.conf` | package default | `MODE=netclient` (Debian default is `none`, so upsmon won't start) |
+| `/etc/nut/upsmon.conf` | `root:nut` 640 | `MONITOR bluetti@192.168.88.7 1 upsmon <password> slave`, from `tools/nut-upsmon/upsmon.conf.tmpl`. The password is the `upsmon` user's in the `nut-users` secret; never commit a filled-in copy. |
+| `/usr/local/sbin/nut-shutdown` | 755 | from `tools/nut-upsmon/nut-shutdown` |
+| `/etc/default/nut-shutdown` | 644 | `NODE_ROLE=rpi5` and `DRY_RUN=1` (see below) |
+
+Install (on rpi5):
+```bash
+sudo apt-get install -y nut-client
+sudo install -m 755 tools/nut-upsmon/nut-shutdown /usr/local/sbin/nut-shutdown
+printf 'NODE_ROLE=rpi5\nDRY_RUN=1\n' | sudo tee /etc/default/nut-shutdown
+# /etc/nut/upsmon.conf: copy upsmon.conf.tmpl and fill in the password, then:
+sudo chown root:nut /etc/nut/upsmon.conf && sudo chmod 640 /etc/nut/upsmon.conf
+sudo sed -i 's/^MODE=none$/MODE=netclient/' /etc/nut/nut.conf
+sudo systemctl enable --now nut-monitor
+```
+
+`DRY_RUN=1` logs the shutdown steps instead of running them. Set `DRY_RUN=0` to go live.
+Live check: `journalctl -u nut-monitor -f` should show `UPS: bluetti@192.168.88.7
+(secondary)` and no login errors.
+
+**Status, 2026-12-02:** the `ups-watchdog` on rpi5 is stopped and disabled, so rpi5 has no
+live shutdown until `DRY_RUN=0` is set. upsmon is connected and running in dry-run.
+
+### nuc-01: ups-watchdog (`tools/ups-watchdog/ups_watchdog.py`)
+
+The watchdog runs as a systemd service on nuc-01. It polls the NUT server with
+`LIST VAR` (reads need no login). It powers its host off when the BLUETTI is on battery
+(`OB`) and the charge is at or below the threshold for three polls in a row (30 s).
 
 Safety rules in the script:
 - No action when the NUT server is unreachable (`NUT read failed`) or `ups.status` is
   `OFF`, which is the poller's "no data" state. Only `OB` can trigger a shutdown.
 - A single low reading doesn't trigger it. Three consecutive low polls are required.
 
-Install. Both nodes are armed (no `--dry-run`) as of 2026-12-02. To test again, add `--dry-run` to `/etc/default/ups-watchdog` and restart the service:
+Install (on nuc-01):
 ```bash
-# On each node. The env file holds the per-host arguments.
 sudo install -m 755 tools/ups-watchdog/ups_watchdog.py /usr/local/sbin/ups_watchdog.py
 sudo install -m 644 tools/ups-watchdog/ups-watchdog.service /etc/systemd/system/
-sudo install -m 644 tools/ups-watchdog/<node>.conf /etc/default/ups-watchdog   # rpi5.conf or nuc-01.conf
+sudo install -m 644 tools/ups-watchdog/nuc-01.conf /etc/default/ups-watchdog
 sudo systemctl daemon-reload && sudo systemctl enable --now ups-watchdog
 journalctl -u ups-watchdog -f
 ```
 
-Test without touching power: `--dry-run` logs `dry-run: would stop ... and power off`
-instead of acting. A standalone check of the decision logic is in the script's docstring.
+Test without touching power: add `--dry-run` to `/etc/default/ups-watchdog` and restart
+the service. `--dry-run` logs `dry-run: would stop ... and power off` instead of acting.
+A standalone check of the decision logic is in the script's docstring.

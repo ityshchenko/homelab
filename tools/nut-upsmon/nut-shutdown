@@ -1,0 +1,30 @@
+#!/bin/sh
+# upsmon SHUTDOWNCMD, run as root when the BLUETTI reports OB+LB (battery low, 10%).
+# NODE_ROLE is rpi5 or nuc-01. With DRY_RUN=1 (in /etc/default/nut-shutdown) it only logs.
+# nuc-01 stops k3s and then waits for rpi5 to go down, so the NUC stays up as the last node.
+set -u
+[ -f /etc/default/nut-shutdown ] && . /etc/default/nut-shutdown
+ROLE="${NODE_ROLE:-rpi5}"
+run() {
+  if [ "${DRY_RUN:-0}" = 1 ]; then echo "dry-run: $*"; else "$@"; fi
+}
+echo "nut-shutdown: $ROLE on battery low, DRY_RUN=${DRY_RUN:-0}"
+case "$ROLE" in
+  rpi5)
+    run systemctl stop k3s-agent
+    run sync
+    run systemctl poweroff
+    ;;
+  nuc-01)
+    run systemctl stop k3s
+    if [ "${DRY_RUN:-0}" != 1 ]; then
+      i=0
+      while nc -z -w 2 192.168.88.42 22 2>/dev/null && [ "$i" -lt 300 ]; do sleep 1; i=$((i + 1)); done
+    else
+      echo "dry-run: would wait for 192.168.88.42:22 to close (max 300s)"
+    fi
+    run sync
+    run systemctl poweroff
+    ;;
+  *) echo "nut-shutdown: unknown NODE_ROLE '$ROLE'"; exit 1 ;;
+esac
