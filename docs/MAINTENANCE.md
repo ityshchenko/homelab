@@ -144,7 +144,10 @@ Wait until every app is Synced and Healthy.
 - `kubectl --context homelab-cluster get pods -A | grep -v -E 'Running|Completed'` is empty.
 - `https://auth-homelab.gooddev.space` loads and login works.
 - Jellyfin, Home Assistant and Grafana load. Zigbee2MQTT shows the coordinator as online.
-- Samba answers on the eno2 address: `nc -z 192.168.2.65 445`.
+- Samba answers on the eno2 address: `nc -z 192.168.2.65 445`. After a reboot this can
+  take a few minutes, because the pod waits up to 300s for eno2 (see
+  [NETWORKING.md](NETWORKING.md)). If it still fails after that, check `ip -br addr` on the
+  NUC and the samba pod's events.
 - The qBittorrent UI loads through `qbittorrent-homelab.gooddev.space`. Traefik runs on
   nuc-01 with hostPort 80/443, so a response from that hostname means ingress is up.
 - The Cloudflare Tunnel has connectors: `kubectl --context homelab-cluster -n cloudflared get pods`.

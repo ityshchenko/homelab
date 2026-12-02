@@ -60,6 +60,20 @@ spec:
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       initContainers:
+        # libtorrent binds 192.168.2.65 at startup, so wait until eno2 has that address
+        # (after a NUC reboot eno2 can come up after the pod). Max 300s, then continue; the
+        # liveness probe restarts the pod if P2P still isn't listening.
+        - name: wait-eno2
+          image: python:3.13-alpine
+          command:
+            - sh
+            - -c
+            - |
+              for i in $(seq 1 300); do
+                grep -q '|-- 192.168.2.65$' /proc/net/fib_trie && exit 0
+                sleep 1
+              done
+              echo ">> WAIT: 192.168.2.65 not present after 300s, starting anyway"
         - name: init-network
           image: python:3.13-alpine
           command:
@@ -117,6 +131,17 @@ spec:
             - name: torrent-udp
               containerPort: 6881
               protocol: UDP
+          # libtorrent listens on 192.168.2.65:6881 (TCP). If eno2 flapped and P2P stopped
+          # listening, restart the container; the wait-eno2 init container runs again first.
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - nc -z -w 2 192.168.2.65 6881
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 4
           resources:
             requests:
               cpu: 100m
