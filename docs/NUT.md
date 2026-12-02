@@ -152,7 +152,7 @@ Safety rules in the script:
   `OFF`, which is the poller's "no data" state. Only `OB` can trigger a shutdown.
 - A single low reading doesn't trigger it. Three consecutive low polls are required.
 
-Install (rpi5 is installed in dry-run; `--dry-run` is removed once the NUT move is live):
+Install. Both nodes are armed (no `--dry-run`) as of 2026-12-02. To test again, add `--dry-run` to `/etc/default/ups-watchdog` and restart the service:
 ```bash
 # On each node. The env file holds the per-host arguments.
 sudo install -m 755 tools/ups-watchdog/ups_watchdog.py /usr/local/sbin/ups_watchdog.py
