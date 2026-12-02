@@ -174,8 +174,8 @@ sudo systemctl enable --now nut-monitor
 Live check: `journalctl -u nut-monitor -f` should show `UPS: bluetti@192.168.88.7
 (secondary)` and no login errors.
 
-**Status, 2026-12-02:** the `ups-watchdog` on rpi5 is stopped and disabled, so rpi5 has no
-live shutdown until `DRY_RUN=0` is set. upsmon is connected and running in dry-run.
+**Status, 2026-12-02:** live. `DRY_RUN=0` on rpi5, upsmon is running, and the rpi5
+`ups-watchdog` is stopped and disabled. rpi5 now powers off at `LB` (10%).
 
 ### nuc-01: ups-watchdog (`tools/ups-watchdog/ups_watchdog.py`)
 
