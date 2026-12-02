@@ -8,6 +8,12 @@
 # Metrics used by platform/monitoring/prometheusrule-nut.yaml:
 #   network_ups_tools_ups_status{flag="OB"}   1 when on battery
 #   network_ups_tools_battery_charge          percent
+#   network_ups_tools_ups_realpower           W, AC output (consumption)
+#   network_ups_tools_input_grid_realpower    W, grid charging input
+#   network_ups_tools_input_solar_realpower   W, PV charging input
+#
+# The exporter only exports its default variable list unless --nut.vars_enable is
+# given, so the power variables are listed explicitly below. Keep the defaults in it.
 #
 # The ha-password value in the SOPS secret currently ends with a newline. upsd
 # then answers an extra `ERR UNKNOWN-COMMAND` and go.nut fails on every scrape.
@@ -62,6 +68,7 @@ spec:
             - --nut.server=nut.home-apps.svc.cluster.local
             - --nut.serverport=3493
             - --nut.username=homeassistant
+            - --nut.vars_enable=battery.charge,battery.voltage,battery.voltage.nominal,input.voltage,input.voltage.nominal,ups.load,ups.status,ups.realpower,input.grid.realpower,input.solar.realpower
             - --web.listen-address=:9199
           env:
             - name: NUT_EXPORTER_PASSWORD

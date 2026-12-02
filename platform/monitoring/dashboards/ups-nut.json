@@ -155,6 +155,140 @@
       ],
       "fieldConfig": { "defaults": {}, "overrides": [] },
       "options": { "showHeader": true, "cellHeight": "sm" }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Load now",
+      "description": "AC output from the BLUETTI (what the house draws). Source: ups.realpower.",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "network_ups_tools_ups_realpower", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "watt", "decimals": 0, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "justifyMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Charging now",
+      "description": "Power going into the battery from the grid plus PV (W).",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "sum(network_ups_tools_input_grid_realpower) + sum(network_ups_tools_input_solar_realpower)", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "watt", "decimals": 0, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "justifyMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Consumed in selected range",
+      "description": "Energy drawn by the load over the dashboard time range: average watts × range hours. Approximate, from the 60 s scrape.",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "avg_over_time(network_ups_tools_ups_realpower[$__range]) * $__range_s / 3600", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "watth", "decimals": 0, "thresholds": { "mode": "absolute", "steps": [ { "color": "orange", "value": null } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Charged in selected range",
+      "description": "Energy put into the battery (grid + PV) over the dashboard time range: average watts × range hours. Approximate, from the 60 s scrape.",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "(avg_over_time(network_ups_tools_input_grid_realpower[$__range]) + avg_over_time(network_ups_tools_input_solar_realpower[$__range])) * $__range_s / 3600", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "watth", "decimals": 0, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Power consumption (W)",
+      "description": "AC output of the BLUETTI over time, in watts.",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "network_ups_tools_ups_realpower", "legendFormat": "consumption", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15, "spanNulls": true, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Charging power (W)",
+      "description": "Power into the battery over time, stacked by source: grid (AC charging) and PV (solar).",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "network_ups_tools_input_grid_realpower", "legendFormat": "grid", "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "network_ups_tools_input_solar_realpower", "legendFormat": "solar", "refId": "B" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 25, "spanNulls": true, "showPoints": "never", "stacking": { "mode": "normal", "group": "A" } }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Energy consumed per hour (Wh)",
+      "description": "Watt-hours used in each hour: average watts over the hour × 1 h.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 33 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "avg_over_time(network_ups_tools_ups_realpower[1h])", "legendFormat": "consumed", "interval": "1h", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watth",
+          "min": 0,
+          "custom": { "drawStyle": "bars", "lineWidth": 1, "fillOpacity": 80, "gradientMode": "none", "spanNulls": false, "showPoints": "never", "barAlignment": 0 }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Energy charged per hour (Wh)",
+      "description": "Watt-hours put into the battery in each hour, stacked by grid and PV.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 33 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "avg_over_time(network_ups_tools_input_grid_realpower[1h])", "legendFormat": "grid", "interval": "1h", "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "avg_over_time(network_ups_tools_input_solar_realpower[1h])", "legendFormat": "solar", "interval": "1h", "refId": "B" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watth",
+          "min": 0,
+          "custom": { "drawStyle": "bars", "lineWidth": 1, "fillOpacity": 80, "gradientMode": "none", "spanNulls": false, "showPoints": "never", "barAlignment": 0, "stacking": { "mode": "normal", "group": "A" } }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi" } }
     }
   ]
 }
