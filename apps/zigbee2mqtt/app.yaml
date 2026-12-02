@@ -43,9 +43,10 @@ spec:
       labels:
         app: zigbee2mqtt
     spec:
-      # Pinned to rpi5: its local-path volume lives there (migrated from nuc-01).
+      # Pinned to nuc-01 (power-outage tier). Local-path volume zigbee2mqtt-data-nuc,
+      # seeded from the rpi5 volume (database.db, configuration.yaml, state.json).
       nodeSelector:
-        kubernetes.io/hostname: rpi5
+        kubernetes.io/hostname: nuc-01
       initContainers:
         - name: init-z2m-config
           image: busybox:latest
@@ -120,7 +121,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: zigbee2mqtt-data-v2
+            claimName: zigbee2mqtt-data-nuc
 ---
 apiVersion: v1
 kind: Service

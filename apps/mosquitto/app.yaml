@@ -59,9 +59,10 @@ spec:
       labels:
         app: mosquitto
     spec:
-      # Pinned to rpi5: its local-path volume lives there (migrated from nuc-01).
+      # Pinned to nuc-01 (power-outage tier). Local-path volume mosquitto-data-nuc,
+      # seeded from the rpi5 volume. LAN clients use 192.168.88.7:1883 now (see docs).
       nodeSelector:
-        kubernetes.io/hostname: rpi5
+        kubernetes.io/hostname: nuc-01
       initContainers:
         - name: init-permissions
           image: busybox:latest
@@ -127,7 +128,7 @@ spec:
             defaultMode: 0644
         - name: data
           persistentVolumeClaim:
-            claimName: mosquitto-data-v2
+            claimName: mosquitto-data-nuc
         - name: auth
           emptyDir: {}
         - name: creds
