@@ -27,6 +27,19 @@ spec:
     requests:
       storage: 2Gi
 ---
+# Local-path volume on nuc-01 (migrated from rpi5, see docs/HOMEASSISTANT.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mosquitto-data-nuc
+  namespace: home-apps
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
