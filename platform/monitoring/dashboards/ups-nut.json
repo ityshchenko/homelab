@@ -157,17 +157,39 @@
       "options": { "showHeader": true, "cellHeight": "sm" }
     },
     {
-      "id": 8,
+      "id": 16,
       "type": "stat",
+      "title": "Stored energy",
+      "description": "Usable energy left in the battery: charge % × 2.3 kWh (BLUETTI AC200PL capacity).",
+      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "network_ups_tools_battery_charge / 100 * 2.3", "instant": true, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "kwatth", "decimals": 2, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 0.46 }, { "color": "green", "value": 1.15 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "justifyMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 8,
+      "type": "gauge",
       "title": "Load now",
-      "description": "AC output from the BLUETTI (what the house draws). Source: ups.realpower.",
+      "description": "AC output from the BLUETTI (what the house draws). Scale is the rated 2.4 kW AC output. Source: ups.realpower.",
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 20 },
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "expr": "network_ups_tools_ups_realpower", "instant": true, "refId": "A" }
       ],
-      "fieldConfig": { "defaults": { "unit": "watt", "decimals": 0, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] } }, "overrides": [] },
-      "options": { "colorMode": "value", "graphMode": "area", "justifyMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "decimals": 0,
+          "min": 0,
+          "max": 2400,
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1920 }, { "color": "red", "value": 2160 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "showThresholdLabels": false, "showThresholdMarkers": true, "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
     },
     {
       "id": 9,
@@ -212,7 +234,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "Power consumption (W)",
-      "description": "AC output of the BLUETTI over time, in watts.",
+      "description": "AC output of the BLUETTI over time, in watts. Red line = rated 2.4 kW AC output.",
       "gridPos": { "h": 9, "w": 12, "x": 0, "y": 24 },
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "targets": [
@@ -222,7 +244,8 @@
         "defaults": {
           "unit": "watt",
           "min": 0,
-          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15, "spanNulls": true, "showPoints": "never" }
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15, "spanNulls": true, "showPoints": "never", "thresholdsStyle": { "mode": "line" } },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "red", "value": 2400 } ] }
         },
         "overrides": []
       },
