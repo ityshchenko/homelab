@@ -115,6 +115,10 @@ data:
             "battery.voltage": f"{v['batt_v']:.2f}",
             "input.frequency": f"{v['grid_hz']:.1f}",
             "ups.realpower": v["ac_out_w"],
+            # Charging inputs (W): grid = AC charging from the wall, solar = PV.
+            # Signed grid value: negative would mean power leaving the BLUETTI to the grid.
+            "input.grid.realpower": v["grid_w"],
+            "input.solar.realpower": v["solar_w"],
             "ups.mfr": "BLUETTI",
             "ups.model": "AC200PL",
             "device.mfr": "BLUETTI",

@@ -91,6 +91,20 @@ These are not in the repo because automations live in HA's storage.
 scrapes `nut.home-apps:3493` as `homeassistant`. The ServiceMonitor passes
 `?ups=bluetti` because the exporter takes the UPS name as a query parameter.
 
+Power metrics (dashboard "Homelab / UPS", rows at the bottom):
+
+| Metric | Source | Meaning |
+|---|---|---|
+| `network_ups_tools_ups_realpower` | poller `ac_out_w` | AC output in W: what the house draws (consumption) |
+| `network_ups_tools_input_grid_realpower` | poller `grid_w` | grid input in W: AC charging |
+| `network_ups_tools_input_solar_realpower` | poller `solar_w` | PV input in W |
+
+The exporter only publishes variables in `--nut.vars_enable` (its default list has
+none of these), so a new NUT variable needs adding there too. The "Consumed / Charged
+in selected range" stats are average W × range hours. They are approximate, because the
+scrape is every 60 s. Charging is power into the battery. It is not net battery
+power, because the BLUETTI also powers the AC output.
+
 Alerts in `platform/monitoring/prometheusrule-nut.yaml`:
 
 | Alert | Expression | Severity |
