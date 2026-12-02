@@ -70,7 +70,7 @@ Home Assistant's OneDrive offsite copy is the native HA backup integration (conf
 
 ## Access and environment gotchas
 
-- `kubectl --context homelab-cluster` reaches the NUC API directly, so kubectl doesn't need ssh. Both nodes have passwordless sudo (NUC: NOPASSWD, added later). Host shutdown is handled by `tools/ups-watchdog` (systemd, runs as root, no sudo).
+- `kubectl --context homelab-cluster` reaches the NUC API directly, so kubectl doesn't need ssh. Both nodes have passwordless sudo (NUC: NOPASSWD, added later). Host shutdown: rpi5 runs NUT `upsmon` (`tools/nut-upsmon`, 10%, dry-run until `DRY_RUN=0`), nuc-01 runs `tools/ups-watchdog` (7%). See docs/NUT.md "Host shutdown".
 - Both hosts rate-limit rapid SSH connections (you get locked out for about a minute). Space out ssh calls.
 - The admin Mac is Nix-managed. Install tools with `nix profile add`; Homebrew installs don't persist. On macOS sops needs `SOPS_AGE_KEY_FILE` set explicitly. `LANG=en_US.UTF-8` avoids an `age-plugin-yubikey` locale panic.
 - `docs/_inventory/` is a git-ignored local snapshot of the pre-GitOps cluster. Treat it as historical only.
