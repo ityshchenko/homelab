@@ -5,7 +5,7 @@
 # poller.py writes /run/nut/bluetti.dev, which the NUT dummy-ups driver serves
 # through upsd on port 3493.
 #
-# Placement: prefers rpi5, falls back to nuc-01. Runs on the host network (the
+# Placement: nuc-01 only (required). Runs on the host network (the
 # BLUETTI is only reachable from host networking), so clients reach the node IP
 # at port 3493. The data file is on an emptyDir, so the pod has no node-bound state.
 #
@@ -186,16 +186,18 @@ spec:
       # (connect times out), while host networking can. Same as Home Assistant.
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+      # Required on nuc-01: the control plane must be the last node to power off, and
+      # the rpi5 shutdown watchdog and the NUC one both read this server. If the NUT
+      # server ran on rpi5 it would die before the NUC decided to shut down.
       affinity:
         nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - rpi5
+                      - nuc-01
       containers:
         - name: nut
           image: debian:trixie-slim

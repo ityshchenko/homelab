@@ -1,0 +1,15 @@
+# Installed on each node as /etc/systemd/system/ups-watchdog.service.
+# Per-host arguments live in /etc/default/ups-watchdog (see rpi5.conf and nuc-01.conf).
+[Unit]
+Description=BLUETTI low-battery shutdown watchdog
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/default/ups-watchdog
+ExecStart=/bin/sh -c '/usr/bin/python3 -I /usr/local/sbin/ups_watchdog.py $ARGS'
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

@@ -89,9 +89,9 @@ sudo is passwordless.
 ssh rpi5 'sudo systemctl stop k3s-agent && sudo poweroff'
 ```
 
-nuc-01 is the control plane. Stopping k3s flushes SQLite cleanly. Its sudo prompts for a
-password, so run this on the NUC or in an interactive ssh session. Space out ssh
-connections, because both hosts rate-limit rapid logins.
+nuc-01 is the control plane. Stopping k3s flushes SQLite cleanly. Its sudo is
+passwordless (NOPASSWD), so this runs over ssh. Space out ssh connections, because both
+hosts rate-limit rapid logins.
 
 ```bash
 ssh nuc-01
