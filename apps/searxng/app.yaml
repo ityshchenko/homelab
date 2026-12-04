@@ -1,0 +1,101 @@
+---
+# SearXNG metasearch for Open WebUI's web search (WEB_SEARCH_ENGINE=searxng).
+# Internal only: ClusterIP, no Ingress. Open WebUI calls
+# http://searxng.home-apps.svc.cluster.local:8080/search?q=<query>&format=json
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: searxng-config
+  namespace: home-apps
+  labels:
+    app: searxng
+data:
+  # Overrides only; everything else comes from SearXNG's defaults.
+  # JSON output is required by Open WebUI, and the default is html only.
+  settings.yml: |
+    use_default_settings: true
+    server:
+      # The limiter needs Valkey/Redis. This instance is cluster-internal, so it's off.
+      limiter: false
+      image_proxy: false
+    search:
+      formats:
+        - html
+        - json
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: searxng
+  namespace: home-apps
+  labels:
+    app: searxng
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: searxng
+  template:
+    metadata:
+      labels:
+        app: searxng
+    spec:
+      # Stateless. The image is multi-arch (amd64/arm/arm64), so any node works.
+      containers:
+        - name: searxng
+          image: docker.io/searxng/searxng:2026.12.4-e734a72f5
+          env:
+            - name: SEARXNG_BIND_ADDRESS
+              value: 0.0.0.0
+            - name: SEARXNG_PORT
+              value: "8080"
+            - name: SEARXNG_BASE_URL
+              value: http://searxng.home-apps.svc.cluster.local:8080/
+            - name: SEARXNG_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: searxng-secret
+                  key: SEARXNG_SECRET
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          volumeMounts:
+            - name: config
+              mountPath: /etc/searxng/settings.yml
+              subPath: settings.yml
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: searxng-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: searxng
+  namespace: home-apps
+  labels:
+    app: searxng
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: searxng
