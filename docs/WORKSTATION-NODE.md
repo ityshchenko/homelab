@@ -151,8 +151,11 @@ the cluster join and the NUT setup are verified. They are, apart from NUT go-liv
 - It is added to `.sops.yaml` as the fourth recipient. Existing `*.enc.yaml` files don't
   have it until `sops updatekeys -y <file>` runs on each one, which needs Touch ID or the
   YubiKey. Until then rockmachine can't decrypt them. See `docs/SECRETS.md`.
-- The `sops` binary isn't on rockmachine yet (it isn't in Ubuntu's archive). The `age`
-  package is installed.
+- `sops` 3.13.3 is installed in `/usr/local/bin`, from the upstream release. The checksum was
+  verified against the release's checksums file. Ubuntu's archive doesn't package sops.
+  `age` is installed from apt.
+- Verified: `SOPS_AGE_KEY="$(sops-age-key)" sops -d apps/nut/secret.enc.yaml` decrypts on
+  rockmachine. The output went to /dev/null and wasn't printed.
 
 ## Verification checklist
 

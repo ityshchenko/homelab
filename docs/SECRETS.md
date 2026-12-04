@@ -18,9 +18,11 @@ Every `*.enc.yaml` is encrypted to the recipients listed in
 | `age1c4ku4z7d…` (rockmachine software key) | on rockmachine only, sealed to its TPM (`~/.config/sops/age/keys.txt.cred`, via `systemd-creds`; see [docs/WORKSTATION-NODE.md](WORKSTATION-NODE.md)) | decrypt on rockmachine; not in the cluster |
 | `age1ywcslv58r…` (nuc-01 software key) | on nuc-01 only, sealed to its TPM (`~/.config/sops/age/keys.txt.cred`, `systemd-creds`, no PCR binding) | decrypt on nuc-01; not in the cluster |
 
-The rockmachine key was added to `.sops.yaml` on 2026-12-04. Existing files get it only
-after `sops updatekeys -y <file>` is run on each `*.enc.yaml` (needs Touch ID or the
-YubiKey). Until then, rockmachine can't decrypt them.
+The rockmachine and nuc-01 keys were added to `.sops.yaml` on 2026-12-04. All
+`*.enc.yaml` files were re-encrypted to include them (`sops updatekeys`, which needs Touch ID
+or the YubiKey). Both hosts run `sops` 3.13.3 in `/usr/local/bin` and decrypt with
+`SOPS_AGE_KEY="$(sops-age-key)" sops -d FILE`, where `sops-age-key` unseals the TPM-sealed
+key in `~/.local/bin`.
 
 Only **decrypting** needs the hardware/private key. **Encrypting** (and
 `sops edit`, `updatekeys`) uses just the public recipients, but needs the plugin
