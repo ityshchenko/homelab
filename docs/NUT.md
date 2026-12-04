@@ -157,10 +157,24 @@ Two mechanisms, one per node:
 | Node | Mechanism | Threshold | Shutdown sequence |
 |---|---|---|---|
 | rpi5 (worker) | NUT `upsmon` (`nut-client`), secondary, reads `bluetti@192.168.88.7` | `LB` flag (10%, set by the poller) | `k3s-agent` stop, `sync`, `poweroff` |
+| rockmachine (intermittent worker) | same as rpi5, plus the power-profile handler | `LB` flag (10%) | `k3s-agent` stop, `sync`, `poweroff` |
 | nuc-01 (control plane) | `tools/ups-watchdog` (systemd, polls `127.0.0.1:3493`) | 7% | `k3s` stop, wait for rpi5 SSH to close (max 5 min), `poweroff` |
 
-rpi5 goes first at 10%. The NUC follows at 7%, and it waits for rpi5 to be gone. The
-NUC runs the NUT server itself, so it keeps its data source until the last moment.
+rpi5 and rockmachine go first at 10%. The NUC follows at 7%, and it waits for rpi5 to be
+gone. The NUC runs the NUT server itself, so it keeps its data source until the last moment.
+
+### Power profile on outage (`tools/nut-upsmon/nut-power-profile`)
+
+rockmachine's upsmon also runs `NOTIFYCMD`, with `NOTIFYTYPE=ONBATT` when mains is lost
+and `ONLINE` when it returns. On `ONBATT` the handler saves the active
+power-profiles-daemon profile to `/run/nut-power-profile.saved` (only if no save exists
+yet) and sets `power-saver` (governor `powersave`, EPP `power`). On `ONLINE` it restores
+the saved profile and deletes the file. `/run` is cleared on reboot, so a boot after an
+outage starts in the normal profile. Without power-profiles-daemon the fallback sets the
+governor only. Boost is not changed.
+
+rpi5 keeps the plain `upsmon.conf.tmpl`, without `NOTIFYCMD`. rockmachine uses
+`upsmon.rockmachine.conf.tmpl`, the same plus the handler lines.
 
 ### rpi5: upsmon (`tools/nut-upsmon/`)
 
@@ -218,3 +232,47 @@ journalctl -u ups-watchdog -f
 Test without touching power: add `--dry-run` to `/etc/default/ups-watchdog` and restart
 the service. `--dry-run` logs `dry-run: would stop ... and power off` instead of acting.
 A standalone check of the decision logic is in the script's docstring.
+
+### rockmachine: upsmon, power profile, tray (`tools/nut-upsmon/`, `tools/ups-tray/`)
+
+rockmachine (Ubuntu desktop, intermittent worker, see `docs/WORKSTATION-NODE.md`) uses
+the same upsmon setup as rpi5, plus the power-profile handler.
+
+| Path | Mode | Content |
+|---|---|---|
+| `/etc/nut/nut.conf` | package default | `MODE=netclient` |
+| `/etc/nut/upsmon.conf` | `root:nut` 640 | from `tools/nut-upsmon/upsmon.rockmachine.conf.tmpl`, with the upsmon password. Never commit a filled-in copy. |
+| `/usr/local/sbin/nut-shutdown` | 755 | from `tools/nut-upsmon/nut-shutdown` (`rockmachine` role) |
+| `/usr/local/sbin/nut-power-profile` | 755 | from `tools/nut-upsmon/nut-power-profile` |
+| `/etc/default/nut-shutdown` | 644 | `NODE_ROLE=rockmachine` and `DRY_RUN=1` until tested |
+
+Install (on rockmachine):
+```bash
+sudo apt-get install -y nut-client
+sudo install -m 755 tools/nut-upsmon/nut-shutdown tools/nut-upsmon/nut-power-profile /usr/local/sbin/
+printf 'NODE_ROLE=rockmachine\nDRY_RUN=1\n' | sudo tee /etc/default/nut-shutdown
+# /etc/nut/upsmon.conf from upsmon.rockmachine.conf.tmpl, fill in the password, then:
+sudo chown root:nut /etc/nut/upsmon.conf && sudo chmod 640 /etc/nut/upsmon.conf
+sudo sed -i 's/^MODE=.*/MODE=netclient/' /etc/nut/nut.conf
+sudo systemctl enable --now nut-monitor
+```
+
+Test the power-profile handler before going live (`DRY_RUN=1` logs and does not change anything):
+```bash
+sudo NOTIFYTYPE=ONBATT /usr/local/sbin/nut-power-profile   # expect: power-saver
+powerprofilesctl get
+sudo NOTIFYTYPE=ONLINE /usr/local/sbin/nut-power-profile   # expect: previous profile restored
+```
+The handler runs as whichever user upsmon uses for `NOTIFYCMD`. Check that user during the
+live test: if it is not root, the sysfs fallback and `powerprofilesctl` need changing.
+
+Tray indicator (GNOME, runs as `tihon` from autostart, not root):
+```bash
+sudo apt-get install -y gir1.2-ayatanaappindicator3-0.1 libnotify-bin
+install -m 755 tools/ups-tray/ups_tray.py ~/.local/bin/ups_tray.py
+install -m 644 tools/ups-tray/ups-tray.desktop ~/.config/autostart/ups-tray.desktop
+```
+The script polls `192.168.88.7:3493` every 10 s. Optional overrides go in `~/.config/ups-tray.conf`
+(`[ups]` section: `host`, `port`, `name`, `poll`). It shows the charge percent in the top bar, and
+the menu shows status, runtime and load. It notifies on mains loss, mains return and charge
+at or below 20%. Requires upsd to accept reads from `192.168.88.137`; check with `nc -vz 192.168.88.7 3493`.

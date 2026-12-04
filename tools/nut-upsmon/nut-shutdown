@@ -1,7 +1,8 @@
 #!/bin/sh
 # upsmon SHUTDOWNCMD, run as root when the BLUETTI reports OB+LB (battery low, 10%).
-# NODE_ROLE is rpi5 or nuc-01. With DRY_RUN=1 (in /etc/default/nut-shutdown) it only logs.
+# NODE_ROLE is rpi5, rockmachine or nuc-01. With DRY_RUN=1 (in /etc/default/nut-shutdown) it only logs.
 # nuc-01 stops k3s and then waits for rpi5 to go down, so the NUC stays up as the last node.
+# rockmachine is an intermittent worker: it stops k3s-agent and powers off like rpi5.
 set -u
 [ -f /etc/default/nut-shutdown ] && . /etc/default/nut-shutdown
 ROLE="${NODE_ROLE:-rpi5}"
@@ -10,7 +11,7 @@ run() {
 }
 echo "nut-shutdown: $ROLE on battery low, DRY_RUN=${DRY_RUN:-0}"
 case "$ROLE" in
-  rpi5)
+  rpi5|rockmachine)
     run systemctl stop k3s-agent
     run sync
     run systemctl poweroff

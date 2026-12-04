@@ -1,0 +1,63 @@
+#!/bin/sh
+# upsmon NOTIFYCMD: CPU power-saver profile while the BLUETTI is on battery.
+# upsmon runs this with NOTIFYTYPE=ONBATT when mains is lost and NOTIFYTYPE=ONLINE when it
+# returns. The profile that was active before is saved in $STATE and restored on ONLINE.
+# Only the profile change honours DRY_RUN (from /etc/default/nut-shutdown); the state file
+# is always written so a dry-run restore path is still exercised.
+# See docs/NUT.md, "Power profile on outage".
+set -u
+[ -f /etc/default/nut-shutdown ] && . /etc/default/nut-shutdown
+STATE=/run/nut-power-profile.saved
+TAG=nut-power-profile
+
+log() { logger -t "$TAG" -- "$*"; echo "$*"; }
+have_ppd() { command -v powerprofilesctl >/dev/null 2>&1; }
+
+# Fallback when power-profiles-daemon is absent: set governor on every policy.
+set_governor() {
+  if [ "${DRY_RUN:-0}" = 1 ]; then log "dry-run: governor -> $1"; return; fi
+  for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+    [ -w "$g" ] && echo "$1" > "$g"
+  done
+}
+
+save_state() {
+  # Never overwrite an existing save: a second ONBATT must not capture our own power-saver.
+  [ -e "$STATE" ] && return
+  if have_ppd; then
+    echo "ppd:$(powerprofilesctl get 2>/dev/null || echo balanced)" > "$STATE"
+  else
+    echo "sysfs:$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor 2>/dev/null || echo schedutil)" > "$STATE"
+  fi
+}
+
+case "${NOTIFYTYPE:-}" in
+  ONBATT)
+    save_state
+    if have_ppd; then
+      if [ "${DRY_RUN:-0}" = 1 ]; then log "dry-run: powerprofilesctl set power-saver"
+      else powerprofilesctl set power-saver || log "powerprofilesctl set power-saver failed"; fi
+    else
+      set_governor powersave
+    fi
+    log "on battery: power-saver (saved: $(cat "$STATE"))"
+    ;;
+  ONLINE)
+    if [ -e "$STATE" ]; then
+      saved=$(cat "$STATE")
+      case "$saved" in
+        ppd:*)
+          if [ "${DRY_RUN:-0}" = 1 ]; then log "dry-run: powerprofilesctl set ${saved#ppd:}"
+          else powerprofilesctl set "${saved#ppd:}" || log "restore to ${saved#ppd:} failed"; fi ;;
+        sysfs:*) set_governor "${saved#sysfs:}" ;;
+      esac
+      rm -f "$STATE"
+      log "mains back: restored $saved"
+    else
+      log "mains back: no saved profile, nothing to restore"
+    fi
+    ;;
+  *)
+    log "unhandled NOTIFYTYPE '${NOTIFYTYPE:-}'"
+    ;;
+esac

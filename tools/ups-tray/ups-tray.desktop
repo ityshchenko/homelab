@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=UPS battery
+Comment=BLUETTI charge and status in the tray
+Exec=sh -c 'exec /usr/bin/python3 -I "$HOME/.local/bin/ups_tray.py"'
+Icon=battery-level-100-symbolic
+Terminal=false
+X-GNOME-Autostart-enabled=true

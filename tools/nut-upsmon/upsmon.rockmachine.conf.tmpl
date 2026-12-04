@@ -1,0 +1,16 @@
+# /etc/nut/upsmon.conf for rockmachine, installed by hand (see docs/NUT.md, "rockmachine").
+# Same as upsmon.conf.tmpl plus the power-profile handler. Kept separate so rpi5's config
+# stays unchanged. __PASSWORD__ is the upsmon user's password from the nut-users secret.
+# Never commit a filled-in copy.
+MONITOR bluetti@192.168.88.7 1 upsmon __PASSWORD__ slave
+MINSUPPLIES 1
+SHUTDOWNCMD "/usr/local/sbin/nut-shutdown"
+NOTIFYCMD "/usr/local/sbin/nut-power-profile"
+NOTIFYFLAG ONBATT SYSLOG+EXEC
+NOTIFYFLAG ONLINE SYSLOG+EXEC
+POLLFREQ 5
+POLLFREQALERT 5
+DEADTIME 15
+HOSTSYNC 15
+FINALDELAY 5
+POWERDOWNFLAG /etc/killpower
