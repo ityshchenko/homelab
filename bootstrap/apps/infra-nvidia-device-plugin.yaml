@@ -1,0 +1,49 @@
+# NVIDIA device plugin: advertises nvidia.com/gpu on nodes with an NVIDIA GPU.
+# Today that is rockmachine (RTX 3060 Ti). The host has the driver and
+# nvidia-container-toolkit; k3s registers the `nvidia` containerd runtime.
+# Affinity (chart default) only selects nodes with NVIDIA PCI, per NFD. Tolerates
+# node-role.homelab/intermittent so it runs on the tainted rockmachine.
+# The chart's bundled NFD subchart is disabled because infra-node-feature-discovery
+# runs it as its own Application.
+# sync-wave 11: after the core waves, so a GPU add-on on the desktop cannot block
+# authentik, monitoring or apps. Same wave as NFD; the plugin's affinity waits for NFD labels.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nvidia-device-plugin
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://nvidia.github.io/k8s-device-plugin
+    chart: nvidia-device-plugin
+    targetRevision: 0.20.2
+    helm:
+      releaseName: nvidia-device-plugin
+      valuesObject:
+        runtimeClassName: nvidia
+        nfd:
+          enabled: false
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+          - key: nvidia.com/gpu
+            operator: Exists
+            effect: NoSchedule
+          - key: node-role.homelab/intermittent
+            operator: Exists
+            effect: NoSchedule
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nvidia-device-plugin
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

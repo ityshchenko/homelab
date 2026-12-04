@@ -1,0 +1,39 @@
+# Node Feature Discovery: labels nodes with hardware features (PCI vendors, CPU, kernel).
+# The NVIDIA device plugin uses feature.node.kubernetes.io/pci-10de.present to find GPUs.
+# nfd-worker runs on every node, including rockmachine (intermittent worker), so it
+# tolerates node-role.homelab/intermittent. Helm chart pinned, not a floating tag.
+# sync-wave 11: after the core waves. Nothing depends on it, and an unhealthy
+# wave blocks every later wave, so a labelling add-on must not sit early.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-feature-discovery
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes-sigs.github.io/node-feature-discovery/charts
+    chart: node-feature-discovery
+    targetRevision: 0.20.1
+    helm:
+      releaseName: node-feature-discovery
+      valuesObject:
+        worker:
+          tolerations:
+            - key: node-role.homelab/intermittent
+              operator: Exists
+              effect: NoSchedule
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: node-feature-discovery
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

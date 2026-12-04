@@ -9,6 +9,8 @@ resources:
   - infra-cert-manager.yaml
   - infra-cloudflared.yaml
   - infra-longhorn.yaml
+  - infra-node-feature-discovery.yaml
+  - infra-nvidia-device-plugin.yaml
   - platform-authentik.yaml
   - platform-authentik-postgres.yaml
   - platform-monitoring.yaml
