@@ -137,6 +137,41 @@ stage is kept only as a fallback.
 | SMB (samba)    | app password  | n/a          | Members of `smb-users` sign in with an Authentik app password `smb-<username>`, synced by a sidecar. See the SMB section. |
 | Open WebUI     | yes (OIDC)    | **no**       | Native OIDC (`oidc` provider) against Authentik, confidential client. Access limited to `open-webui-users` / `open-webui-admins`; `open-webui-admins` → admin role. Local password login and self-sign-up are off; Authentik is the only login. Blueprint `platform/authentik/blueprint-open-webui.yaml`, secret `open-webui-oidc-secret` (both namespaces). |
 
+## App launcher (Authentik Application Dashboard)
+
+Every public app is listed in the Authentik **Application Dashboard** (the page users
+land on after login). Clicking an entry opens the app. Users don't have to remember
+`*-homelab.<domain>` addresses.
+
+An entry is an Authentik `Application` with `meta_launch_url` set. The entries
+live in the blueprints:
+
+| App | Entry (slug) | Blueprint | Access |
+| --- | --- | --- | --- |
+| Grafana | `grafana` | `blueprint-grafana.yaml` | `grafana-users` / `grafana-admins` (policy) |
+| Jellyfin | `jellyfin-oidc` | `blueprint-jellyfin.yaml` | `jellyfin-users` / `jellyfin-admins` (policy) |
+| Home Assistant | `homeassistant` | `blueprint-homeassistant.yaml` | `homeassistant-users` / `homeassistant-admins` (policy) |
+| Open WebUI | `open-webui` | `blueprint-open-webui.yaml` | `open-webui-users` / `open-webui-admins` (policy) |
+| Homelab dashboard | `homelab-dashboard` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
+| qBittorrent | `qbittorrent` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
+| Zigbee2MQTT | `zigbee2mqtt` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
+| n8n | `n8n` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
+
+**Forward-auth entries have no provider.** Their access is still enforced by the
+Traefik middleware and the `homelab-forward-auth` provider, so a user who is not
+signed in is still sent to Authentik at the app URL. The launcher entry only adds a
+link. It doesn't add access control.
+
+**Rule for every new public app:** add an Authentik application with
+`meta_launch_url` for it, in the same change as its Ingress.
+- OIDC/native login: put the application in the app's own blueprint, next to its
+  provider (see Grafana).
+- Forward-auth: add an entry to `blueprint-forward-auth.yaml` (no provider).
+- Also add the app to the `SERVICES` list in `apps/dashboard/index.html`.
+
+If you want per-app access control for a forward-auth app, that needs its own
+provider and policy. Don't change the shared `homelab-forward-auth` provider for it.
+
 ## Grafana SSO configuration
 
 - Blueprint: `platform/authentik/blueprint-grafana.yaml` (provider `homelab-grafana-oidc`,

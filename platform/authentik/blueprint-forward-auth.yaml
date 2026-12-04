@@ -41,6 +41,47 @@ data:
           name: homelab-forward-auth
           provider: !KeyOf forward-auth-provider
 
+      # App launcher entries for the forward-auth apps. They have NO provider, so
+      # they do not change how access is enforced: Traefik forward-auth still does
+      # the gating through homelab-forward-auth above. They make the app show up in
+      # the user's Application Dashboard, and clicking opens meta_launch_url.
+      # Add one here for every new public app (see docs/AUTH.md, "App launcher").
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: homelab-dashboard
+        attrs:
+          name: Homelab dashboard
+          meta_description: Links to the homelab services
+          meta_launch_url: https://homelab.example.com
+
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: qbittorrent
+        attrs:
+          name: qBittorrent
+          meta_description: Torrent client
+          meta_launch_url: https://qbittorrent-homelab.example.com
+
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: zigbee2mqtt
+        attrs:
+          name: Zigbee2MQTT
+          meta_description: Zigbee bridge
+          meta_launch_url: https://z2m-homelab.example.com
+
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: n8n
+        attrs:
+          name: n8n
+          meta_description: Agent workflows
+          meta_launch_url: https://n8n-homelab.example.com
+
       # Assign the provider to the embedded outpost and pin the authentik host
       # so the outpost never auto-detects it from incoming requests.
       - model: authentik_outposts.outpost
