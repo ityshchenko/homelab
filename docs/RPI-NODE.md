@@ -158,6 +158,9 @@ automated sync policy by design).
 
 ## Longhorn prerequisites and stuck pods (fixed 2026-12-04)
 
+**Superseded:** Longhorn was removed from rpi5 later the same day (single replica on nuc-01,
+see `bootstrap/apps/infra-longhorn.yaml`). The notes below are kept for the stuck-pod fix.
+
 Longhorn needs these on every node that holds replicas. rpi5 was missing them, so its
 longhorn-manager never ran, and no replicas could go there:
 
