@@ -120,12 +120,13 @@ data:
         identifiers:
           name: homelab-onboarding-password-not-temporary
         attrs:
+          # Validation policies run in the prompt engine: request.user is the pending
+          # user and the submitted values are in request.context["prompt_data"].
           expression: |
             prompt_data = request.context.get("prompt_data") or {}
-            flow_plan = request.context.get("flow_plan")
-            pending_user = flow_plan.context.get("pending_user") if flow_plan else None
             new_password = prompt_data.get("password")
-            if pending_user is not None and new_password and pending_user.check_password(new_password):
+            user = request.user
+            if user is not None and user.pk and new_password and user.check_password(new_password):
                 ak_message("The new password must be different from the temporary password.")
                 return False
             return True
