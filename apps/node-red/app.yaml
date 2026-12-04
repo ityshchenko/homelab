@@ -28,7 +28,8 @@ data:
       adminAuth: {
         type: "strategy",
         strategy: {
-          name: "authentik",
+          // Must equal the Passport strategy name (passport-openidconnect registers as "openidconnect").
+          name: "openidconnect",
           label: "Sign in with Authentik",
           icon: "fa-sign-in",
           strategy: require("passport-openidconnect").Strategy,
