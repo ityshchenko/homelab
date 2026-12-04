@@ -103,8 +103,9 @@ kubectl --context homelab-cluster -n home-apps run nutprobe --rm -i --restart=Ne
   first request during that window gets a 503 with `Retry-After: 60`. Clients should retry.
 - **Open WebUI is pinned to nuc-01.** Uploads and RAG data are in `/mnt/storage/open-webui` on the
   SATA disk, so it can't move to another node. Chat history and users are in Postgres.
-- **No OIDC yet** for Open WebUI. It's behind Authentik forward-auth and uses its own accounts.
-  Native OIDC (as in `platform/authentik/blueprint-grafana.yaml`) is a follow-up.
+- **Login:** native OIDC against Authentik (`platform/authentik/blueprint-open-webui.yaml`, groups
+  `open-webui-users` / `open-webui-admins`). Local password login stays on as break-glass for the
+  existing admin account. Self-sign-up is off. Add users to the Authentik groups in the UI.
 - **8 GB VRAM:** Qwen3-8B Q4_K_M with 8k context. Larger contexts or a second model won't fit.
 - **n8n time zone** is `Europe/Kyiv` (`GENERIC_TIMEZONE`).
 - **Keys:** no OpenRouter or Anthropic keys are configured yet. Add them as n8n credentials
