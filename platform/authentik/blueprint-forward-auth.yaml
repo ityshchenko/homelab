@@ -73,15 +73,6 @@ data:
           meta_description: Zigbee bridge
           meta_launch_url: https://z2m-homelab.example.com
 
-      - model: authentik_core.application
-        state: present
-        identifiers:
-          slug: n8n
-        attrs:
-          name: n8n
-          meta_description: Agent workflows
-          meta_launch_url: https://n8n-homelab.example.com
-
       # Assign the provider to the embedded outpost and pin the authentik host
       # so the outpost never auto-detects it from incoming requests.
       - model: authentik_outposts.outpost
