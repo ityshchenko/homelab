@@ -13,6 +13,10 @@ metadata:
     argocd.argoproj.io/sync-wave: "11"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
+    # Argo adds these when the chart has post-delete hooks. Declared here so root
+    # stays in sync with the live Application (same as the Longhorn Application).
+    - post-delete-finalizer.argocd.argoproj.io
+    - post-delete-finalizer.argocd.argoproj.io/cleanup
 spec:
   project: default
   source:
