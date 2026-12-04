@@ -32,6 +32,7 @@ resources:
   - app-nut-exporter.yaml
   - app-llm.yaml
   - app-llm-waker.yaml
+  - app-searxng.yaml
   - app-open-webui.yaml
   - app-node-red.yaml
 
