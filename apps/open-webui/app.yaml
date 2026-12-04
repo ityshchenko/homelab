@@ -109,6 +109,11 @@ spec:
               value: "false"
             - name: ENABLE_LOGIN_FORM
               value: "false"
+            # Open WebUI otherwise keeps values saved in its DB (config table) and ignores
+            # these env vars: ui.enable_login_form was still true there. Env is the source
+            # of truth now, so UI-only settings are not kept across restarts.
+            - name: ENABLE_PERSISTENT_CONFIG
+              value: "false"
           resources:
             requests:
               cpu: 100m
