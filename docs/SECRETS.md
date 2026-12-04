@@ -16,6 +16,7 @@ Every `*.enc.yaml` is encrypted to the recipients listed in
 | `age1se1q26vq8pf…` (Secure Enclave) | the admin Mac's Secure Enclave, Touch ID | daily driver |
 | `age1yubikey1qgmecct…` (YubiKey, serial REDACTED-YUBIKEY-SERIAL, PIV slot 1) | the YubiKey, PIN once + touch | backup / recovery |
 | `age1c4ku4z7d…` (rockmachine software key) | on rockmachine only, sealed to its TPM (`~/.config/sops/age/keys.txt.cred`, via `systemd-creds`; see [docs/WORKSTATION-NODE.md](WORKSTATION-NODE.md)) | decrypt on rockmachine; not in the cluster |
+| `age1ywcslv58r…` (nuc-01 software key) | on nuc-01 only, sealed to its TPM (`~/.config/sops/age/keys.txt.cred`, `systemd-creds`, no PCR binding) | decrypt on nuc-01; not in the cluster |
 
 The rockmachine key was added to `.sops.yaml` on 2026-12-04. Existing files get it only
 after `sops updatekeys -y <file>` is run on each `*.enc.yaml` (needs Touch ID or the
