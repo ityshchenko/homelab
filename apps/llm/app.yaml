@@ -34,8 +34,9 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: llama-server
-          # Pinned: newest server-cuda build in ghcr.io/ggml-org/llama.cpp (Qwen3 support).
-          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b5343
+          # Pinned to a current build. b5343 rejects tools + stream ("Cannot use tools
+          # with stream"), which Open WebUI always sends. Bump deliberately, not :latest.
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12973
           args:
             - --hf-repo
             - Qwen/Qwen3-8B-GGUF
