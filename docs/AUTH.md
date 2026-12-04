@@ -136,7 +136,7 @@ stage is kept only as a fallback.
 | Grafana        | yes (OIDC)    | **no**       | Native `generic_oauth` against Authentik, confidential client. Access limited to `grafana-users` / `grafana-admins`; `grafana-admins` → Admin role. Local `grafana-admin` login is break-glass only (`/login?disableAutoLogin=true`). See the Grafana section. |
 | SMB (samba)    | app password  | n/a          | Members of `smb-users` sign in with an Authentik app password `smb-<username>`, synced by a sidecar. See the SMB section. |
 | Open WebUI     | yes (OIDC)    | **no**       | Native OIDC (`oidc` provider) against Authentik, confidential client. Access limited to `open-webui-users` / `open-webui-admins`; `open-webui-admins` → admin role. Local password login and self-sign-up are off; Authentik is the only login. Blueprint `platform/authentik/blueprint-open-webui.yaml`, secret `open-webui-oidc-secret` (both namespaces). |
-| Node-RED       | yes (OIDC)    | **no**       | Passport OIDC (`openidconnect`) against Authentik, confidential client, with the editor UI at `node-red-homelab`. Access limited to `node-red-admins` (policy). Replaces n8n, which needs an Enterprise license for OIDC. Blueprint `platform/authentik/blueprint-node-red.yaml`, secret `node-red-oidc-secret` (both namespaces). |
+| Node-RED       | yes (OIDC)    | **no**       | Passport OIDC (`openidconnect`) against Authentik, confidential client, with the editor UI at `node-red-homelab`. Access limited to `node-red-admins` (policy). Blueprint `platform/authentik/blueprint-node-red.yaml`, secret `node-red-oidc-secret` (both namespaces). |
 
 ## App launcher (Authentik Application Dashboard)
 
@@ -156,7 +156,6 @@ live in the blueprints:
 | Homelab dashboard | `homelab-dashboard` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
 | qBittorrent | `qbittorrent` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
 | Zigbee2MQTT | `zigbee2mqtt` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
-| n8n | `n8n` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
 | Node-RED | `node-red` | `blueprint-node-red.yaml` | `node-red-admins` (policy) |
 
 **Forward-auth entries have no provider.** Their access is still enforced by the

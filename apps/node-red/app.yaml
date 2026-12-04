@@ -1,4 +1,4 @@
-# Node-RED: flow-based automation. Replaces n8n (apps/n8n), which is Enterprise-only for OIDC.
+# Node-RED: flow-based automation. Replaces n8n, which was Enterprise-only for OIDC.
 #
 # Editor login: Authentik OIDC through Passport (passport-openidconnect), configured in
 # settings.js below. Access is limited to the Authentik application `node-red`
