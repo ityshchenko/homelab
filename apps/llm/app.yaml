@@ -47,8 +47,16 @@ spec:
             - --jinja
             - --n-gpu-layers
             - "99"
+            # 16k context. q8_0 KV cache halves KV memory, so 16k costs about what 8k f16 did
+            # (~6.1 of 8 GB VRAM). Quantized V cache needs flash attention. 32k won't fit.
             - --ctx-size
-            - "8192"
+            - "16384"
+            - --cache-type-k
+            - q8_0
+            - --cache-type-v
+            - q8_0
+            - --flash-attn
+            - "on"
             - --host
             - 0.0.0.0
             - --port
