@@ -1,0 +1,82 @@
+---
+# Front for the rockmachine LLM. Serves OpenAI-compatible /v1/* on the Service,
+# proxies to apps/llm when it is up, and sends Wake-on-LAN when it is down and the
+# UPS is on mains. See waker.py.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-waker
+  namespace: home-apps
+  labels:
+    app: llm-waker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: llm-waker
+  template:
+    metadata:
+      labels:
+        app: llm-waker
+    spec:
+      # hostNetwork: the magic packet is a LAN broadcast (192.168.88.255:9), which a
+      # pod-network source can't send. Pinned to nuc-01 (power-outage tier, where NUT runs).
+      hostNetwork: true
+      # Keeps cluster DNS (nut.home-apps.svc, llm.home-apps.svc) while on the host network.
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
+      containers:
+        - name: waker
+          image: python:3.13-alpine
+          command: ["python3", "-u", "/app/waker.py"]
+          env:
+            - name: PORT
+              value: "8090"
+            - name: WOL_MAC
+              value: "3c:6a:d2:7a:6c:79"
+            - name: WOL_BROADCAST
+              value: "192.168.88.255"
+          ports:
+            - name: http
+              containerPort: 8090
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: app
+          configMap:
+            name: llm-waker-script
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-waker
+  namespace: home-apps
+  labels:
+    app: llm-waker
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: llm-waker

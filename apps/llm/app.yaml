@@ -1,0 +1,106 @@
+---
+# OpenAI-compatible LLM server (llama.cpp, CUDA) on rockmachine's RTX 3060 Ti.
+# rockmachine is intermittent: when it is off, this pod is Pending and the waker
+# (apps/llm-waker) answers 503 and sends Wake-on-LAN when the UPS is on mains.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm
+  namespace: home-apps
+  labels:
+    app: llm
+spec:
+  replicas: 1
+  # One GPU, and the model is loaded into VRAM: never run two copies at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: llm
+  template:
+    metadata:
+      labels:
+        app: llm
+    spec:
+      # rockmachine only. NFD/feature label set by infra-nvidia-device-plugin.
+      runtimeClassName: nvidia
+      nodeSelector:
+        homelab/gpu: nvidia-3060ti
+      tolerations:
+        - key: node-role.homelab/intermittent
+          operator: Exists
+          effect: NoSchedule
+      # Evict fast when rockmachine goes down, so the pod is not stuck for 5 min.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: llama-server
+          # Pinned: newest server-cuda build in ghcr.io/ggml-org/llama.cpp (Qwen3 support).
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b5343
+          args:
+            - --hf-repo
+            - Qwen/Qwen3-8B-GGUF
+            - --hf-file
+            - Qwen3-8B-Q4_K_M.gguf
+            - --alias
+            - llm
+            - --jinja
+            - --n-gpu-layers
+            - "99"
+            - --ctx-size
+            - "8192"
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+          env:
+            # Model cache on rockmachine's NVMe (hostPath below), not in the pod.
+            - name: LLAMA_CACHE
+              value: /models
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 500m
+              memory: 4Gi
+            limits:
+              nvidia.com/gpu: 1
+              memory: 16Gi
+          # First start downloads ~5 GB. Allow up to 30 min before liveness/readiness count.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          hostPath:
+            path: /var/lib/llm-models
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm
+  namespace: home-apps
+  labels:
+    app: llm
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: llm

@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Must match the namespace of the Deployment (see apps/dashboard/kustomization.yaml).
+namespace: home-apps
+
+resources:
+  - app.yaml

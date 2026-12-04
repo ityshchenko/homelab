@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: home-apps
+
+resources:
+  - app.yaml
+
+# Content-hashed name: editing waker.py rolls the pod.
+configMapGenerator:
+  - name: llm-waker-script
+    files:
+      - waker.py

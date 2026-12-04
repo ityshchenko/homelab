@@ -30,6 +30,10 @@ resources:
   - app-dashboard.yaml
   - app-nut.yaml
   - app-nut-exporter.yaml
+  - app-llm.yaml
+  - app-llm-waker.yaml
+  - app-n8n.yaml
+  - app-open-webui.yaml
 
 # Replace the example.com placeholder with the real domain (tools/domain).
 transformers:
