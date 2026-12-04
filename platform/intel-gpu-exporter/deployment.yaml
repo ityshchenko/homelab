@@ -4,7 +4,7 @@
 # /dev/dri into it (the plugin runs sharedDevNum 2 so Jellyfin and the exporter each get
 # one). It adds CAP_PERFMON for the i915 perf counters, and is NOT privileged. If the
 # counters can't be opened with CAP_PERFMON alone, the fallback is privileged: true, with
-# a /dev/dri hostPath instead of the device share (documented in docs/WORKSTATION-NODE.md).
+# a /dev/dri hostPath instead of the device share. It was not needed: CAP_PERFMON works.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
