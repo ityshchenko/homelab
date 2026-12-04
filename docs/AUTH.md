@@ -102,7 +102,7 @@ all authenticated users can reach all apps).
 | Home Assistant | OIDC only     | **no**       | Authentik is the only login (`hass-oidc-auth`, public PKCE client). Local HA logins are disabled. Access limited to `homeassistant-users` / `homeassistant-admins`. See the Home Assistant section. |
 | Grafana        | yes (OIDC)    | **no**       | Native `generic_oauth` against Authentik, confidential client. Access limited to `grafana-users` / `grafana-admins`; `grafana-admins` → Admin role. Local `grafana-admin` login is break-glass only (`/login?disableAutoLogin=true`). See the Grafana section. |
 | SMB (samba)    | app password  | n/a          | Members of `smb-users` sign in with an Authentik app password `smb-<username>`, synced by a sidecar. See the SMB section. |
-| Open WebUI     | yes (OIDC)    | **no**       | Native OIDC (`oidc` provider) against Authentik, confidential client. Access limited to `open-webui-users` / `open-webui-admins`; `open-webui-admins` → admin role. Local self-sign-up is off; the existing local admin is break-glass login. Blueprint `platform/authentik/blueprint-open-webui.yaml`, secret `open-webui-oidc-secret` (both namespaces). |
+| Open WebUI     | yes (OIDC)    | **no**       | Native OIDC (`oidc` provider) against Authentik, confidential client. Access limited to `open-webui-users` / `open-webui-admins`; `open-webui-admins` → admin role. Local password login and self-sign-up are off; Authentik is the only login. Blueprint `platform/authentik/blueprint-open-webui.yaml`, secret `open-webui-oidc-secret` (both namespaces). |
 
 ## Grafana SSO configuration
 
