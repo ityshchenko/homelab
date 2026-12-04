@@ -57,9 +57,10 @@ RADIUS/802.1X cannot carry passkeys, so there is no benefit to coupling them.
   in the UI), the `smb-sync` service account and role, and its API token (from SOPS
   secret `smb-sync-token`). See the SMB section.
 
-**Manual (one-time, in the Authentik UI — stateful by design):**
-Passkey/MFA device enrollment. Per-app access policies (optional — by default
-all authenticated users can reach all apps).
+**Manual (in the Authentik UI — stateful by design):**
+User accounts and their temporary passwords, group membership, and WebAuthn device
+enrollment/removal (done by the user at onboarding, or by an admin on reset). Per-app
+access policies (optional — by default all authenticated users can reach all apps).
 
 ## First-time setup
 
@@ -79,18 +80,50 @@ all authenticated users can reach all apps).
 4. **Set up Jellyfin SSO** (see the Jellyfin section below). Create the Authentik
    users and put them in `jellyfin-users` (or `jellyfin-admins` for admins).
 
-## Passkeys (WebAuthn)
+## Passkeys (WebAuthn) and onboarding
 
-1. In Authentik: Flows & Stages → Stages → create/confirm a **WebAuthn**
-   authenticator stage, and add it to the default authentication/enrollment flow.
-2. As a user: Settings → **MFA Devices / Register device** → register a passkey
-   (platform authenticator, security key, or phone).
-3. Passkey-first login is declarative (`blueprint-passkey-first.yaml`): once a user
-   has a passkey, the login flow skips the password and asks for the passkey. Users
-   with no passkey keep the password prompt. No UI change is needed.
-   Passkey users are validated by a WebAuthn-only stage (user verification
-   required); TOTP and recovery codes are deliberately not accepted for them, since
-   there is no password in that path. Keep a recovery path (the `akadmin` account).
+The login flow is declarative (`platform/authentik/blueprint-passkey-first.yaml`).
+Its single gate is "does this user have a WebAuthn device?":
+
+- **Has a passkey:** username → passkey → logged in. No password prompt.
+  Validated by a WebAuthn-only stage (user verification required). TOTP and recovery
+  codes are deliberately not accepted here, since there is no password in this path.
+- **No passkey:** username → password → forced onboarding:
+  1. set a new password (min 12 characters, must differ from the temporary one);
+  2. register a passkey (Touch ID, Windows Hello, YubiKey, or phone; user
+     verification and a discoverable credential are required);
+  3. confirm with that passkey right away. This is the same passkey-only step as
+     above, so the user is logged in.
+
+Users never reach the stock TOTP stage. Onboarding gives them a passkey first. The
+stage is kept only as a fallback.
+
+### Adding a user (admin)
+
+1. Authentik → Directory → Users → **Create**. Set the username, the name, and a
+   **temporary password**. Use "Set password" or the generated one, and pass it to the
+   user over a channel you trust.
+2. Add the user to the groups they need (`jellyfin-users`, `grafana-users`,
+   `open-webui-users`, `homeassistant-users`, `smb-users`, …). Group membership is
+   not set by the blueprints, except for the ones noted in the sections above.
+3. Give the user the username and temporary password. Their first login walks through
+   the onboarding steps above. Nothing else is needed on the admin side.
+
+### Resetting a user (lost device, or a new device)
+
+1. Authentik → Directory → Users → the user → **MFA Devices**: delete the WebAuthn
+   devices they no longer have.
+2. Set a new temporary password. Without a passkey, the login starts with this
+   password, so the user needs it to get through onboarding.
+3. The user's next login goes through the onboarding steps again.
+
+### Notes
+
+- Keep the `akadmin` account as the break-glass login. If the flow itself breaks, it
+  is the only way in.
+- Passkeys added under Settings → MFA Devices use the same requirements as the
+  onboarding stage (user verification, resident key), so they also pass the
+  passkey-only step.
 
 ## Notes per app
 
