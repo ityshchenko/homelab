@@ -26,6 +26,9 @@ spec:
       hostNetwork: true
       # Keeps cluster DNS (nut.home-apps.svc, llm.home-apps.svc) while on the host network.
       dnsPolicy: ClusterFirstWithHostNet
+      # Without this, the llm and nut Services inject LLM_PORT=tcp://... and NUT_PORT=tcp://...,
+      # which crash waker.py's int() parsing.
+      enableServiceLinks: false
       nodeSelector:
         kubernetes.io/hostname: nuc-01
       containers:
