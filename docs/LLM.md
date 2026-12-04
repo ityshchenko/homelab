@@ -107,6 +107,8 @@ kubectl --context homelab-cluster -n home-apps run nutprobe --rm -i --restart=Ne
   `open-webui-users` / `open-webui-admins`). Authentik is the only login: local password login and
   the login form are off, and the old local admin account was deleted. Add users to the Authentik groups in the UI.
 - **8 GB VRAM:** Qwen3-8B Q4_K_M with 8k context. Larger contexts or a second model won't fit.
+- **llama.cpp tag:** must support streaming tool calls. Open WebUI sends `tools` with `stream: true`.
+  Older builds (b5343) fail with `Cannot use tools with stream`. The tag is pinned in `apps/llm/app.yaml`.
 - **n8n time zone** is `Europe/Kyiv` (`GENERIC_TIMEZONE`).
 - **Keys:** no OpenRouter or Anthropic keys are configured yet. Add them as n8n credentials
   (fallback model when the local LLM is down), not in git.
