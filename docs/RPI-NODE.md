@@ -155,3 +155,24 @@ stay Pending. Their data is backed up by the `restic-backup-rpi5` CronJob
 
 `bootstrap/apps/*.yaml` changes need a **manual sync of the `root` app** (it has no
 automated sync policy by design).
+
+## Longhorn prerequisites and stuck pods (fixed 2026-12-04)
+
+Longhorn needs these on every node that holds replicas. rpi5 was missing them, so its
+longhorn-manager never ran, and no replicas could go there:
+
+- **`cryptsetup`** package (`apt-get install cryptsetup`).
+- **`dm_crypt` kernel module**, loaded at boot via `/etc/modules-load.d/longhorn.conf`.
+  Longhorn checks both only at manager startup. After installing them, restart the
+  `longhorn-manager` pod on the node so it re-runs the check.
+- **`open-iscsi`** and **`iscsid`** must run (already true).
+
+Symptom: pods on rpi5 (`longhorn-manager`, `longhorn-csi-plugin`, `engine-image-ei`,
+`node-exporter`) sat in `CreateContainerError` with `failed to reserve container name ...
+another CreateContainer request is in progress`. The name reservation is keyed to the old
+pod's UID, and it leaked. Deleting the pods (the DaemonSets recreate them with new UIDs)
+cleared it. Restarting k3s-agent also works, but it restarts the embedded containerd and
+the Postgres standby, so prefer deleting pods.
+
+The `monitoring` Argo app stayed Progressing until the node-exporter pod was replaced,
+because Argo waits for DaemonSet health before it finishes a sync.
