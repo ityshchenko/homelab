@@ -51,10 +51,14 @@ spec:
                 secretKeyRef:
                   name: open-webui-secrets
                   key: WEBUI_SECRET_KEY
-            - name: OPENAI_API_BASE_URL
-              value: http://llm-waker.home-apps.svc.cluster.local:8080/v1
-            # The local llm server takes no key; Open WebUI needs a non-empty value.
-            - name: OPENAI_API_KEY
+            # Two OpenAI-compatible connections, separated by ';' (same order in both lists):
+            #   1. local llama.cpp via llm-waker (takes no key, so any non-empty value)
+            #   2. OpenRouter (key from the SOPS secret)
+            # Both lists live in one secret entry, OPENAI_API_KEY (as "<local>;<openrouter>"),
+            # because env vars can't be joined from two secretKeyRefs.
+            - name: OPENAI_API_BASE_URLS
+              value: http://llm-waker.home-apps.svc.cluster.local:8080/v1;https://openrouter.ai/api/v1
+            - name: OPENAI_API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: open-webui-secrets
