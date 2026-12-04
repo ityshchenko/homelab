@@ -1,6 +1,9 @@
-# Longhorn distributed block storage (replicated RWO volumes across nuc-01 and rpi5).
-# Adds a `longhorn` StorageClass with 2 replicas. `local-path` stays the cluster default,
-# so existing PVCs are unaffected. Used by Home Assistant so it can run on either node.
+# Longhorn block storage, nuc-01 only, single replica. Used by Home Assistant, Grafana and
+# Alertmanager data. rpi5 was removed (2026-12-04): the NUC is the recovery host, and a
+# second replica on rpi5 gave no failover because multi-master is not set up.
+# The components are pinned to nuc-01 (global.nodeSelector), so nothing schedules on rpi5.
+# Adds a `longhorn` StorageClass with 1 replica. `local-path` stays the cluster default,
+# so existing PVCs are unaffected.
 # Host prerequisite on every node: open-iscsi with iscsid running and the iscsi_tcp module.
 # Verify with: longhornctl check preflight .
 # No backupTarget is set: HA is covered by its native OneDrive backup and restic
@@ -28,14 +31,19 @@ spec:
     helm:
       releaseName: longhorn
       valuesObject:
+        # Every Longhorn component (manager, CSI, UI, instance managers) runs on nuc-01 only.
+        global:
+          nodeSelector:
+            kubernetes.io/hostname: nuc-01
         persistence:
           # Keep local-path as the default StorageClass.
           defaultClass: false
-          defaultClassReplicaCount: 2
+          defaultClassReplicaCount: 1
           defaultDataLocality: disabled
         defaultSettings:
           defaultDataPath: /var/lib/longhorn
-          defaultReplicaCount: 2
+          defaultReplicaCount: 1
+          systemManagedComponentsNodeSelector: "kubernetes.io/hostname:nuc-01"
           # Replicas only on nodes with the default disk, and never on a node
           # that is missing iSCSI (Longhorn checks this itself).
           createDefaultDiskLabeledNodes: false
@@ -50,6 +58,8 @@ spec:
           enabled: false
         longhornUI:
           replicas: 1
+          nodeSelector:
+            kubernetes.io/hostname: nuc-01
   destination:
     server: https://kubernetes.default.svc
     namespace: longhorn-system
