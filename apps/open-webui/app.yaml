@@ -104,6 +104,11 @@ spec:
             # an Authentik email is not proof of ownership of a local account.
             - name: OAUTH_MERGE_ACCOUNTS_BY_EMAIL
               value: "false"
+            # Authentik (OIDC) is the only login: no local password form or password auth.
+            - name: ENABLE_PASSWORD_AUTH
+              value: "false"
+            - name: ENABLE_LOGIN_FORM
+              value: "false"
           resources:
             requests:
               cpu: 100m
