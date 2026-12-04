@@ -2,7 +2,8 @@
 # i915 driver, /dev/dri). Jellyfin requests one unit for QuickSync/VAAPI instead of
 # mounting /dev/dri by hostPath.
 # Node selection uses NFD's Intel VGA label (feature.node.kubernetes.io/pci-0300_8086).
-# sync-wave 4: after NFD (3), and BEFORE the apps wave (10). Jellyfin requests the resource,
+# Creates a GpuDevicePlugin, so it needs the operator (wave 4, platform-intel-device-plugins-operator.yaml).
+# sync-wave 5: after the operator, and BEFORE the apps wave (10). Jellyfin requests the resource,
 # so the plugin must be healthy before apps sync. At wave 11 that would deadlock: Jellyfin
 # Pending blocks wave 10, which blocks the plugin's wave 11.
 apiVersion: argoproj.io/v1alpha1
@@ -11,7 +12,7 @@ metadata:
   name: intel-gpu-plugin
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "4"
+    argocd.argoproj.io/sync-wave: "5"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:

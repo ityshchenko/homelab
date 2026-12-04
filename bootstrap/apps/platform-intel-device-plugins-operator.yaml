@@ -1,0 +1,32 @@
+# Intel device-plugins operator: installs the deviceplugin.intel.com CRDs (GpuDevicePlugin
+# and the others) and the controller that runs them. It must be synced before
+# platform-intel-gpu-plugin, which creates a GpuDevicePlugin.
+# The webhook certificate comes from cert-manager (wave -8, already running).
+# sync-wave 4: after NFD (3), before the GPU plugin (5) and the apps wave (10).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: intel-device-plugins-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://intel.github.io/helm-charts
+    chart: intel-device-plugins-operator
+    targetRevision: 0.37.3
+    helm:
+      releaseName: intel-device-plugins-operator
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: intel-device-plugins
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -10,6 +10,7 @@ resources:
   - infra-cloudflared.yaml
   - infra-longhorn.yaml
   - infra-node-feature-discovery.yaml
+  - platform-intel-device-plugins-operator.yaml
   - platform-intel-gpu-plugin.yaml
   - infra-nvidia-device-plugin.yaml
   - platform-authentik.yaml
