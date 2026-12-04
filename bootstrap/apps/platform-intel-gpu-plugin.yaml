@@ -1,0 +1,39 @@
+# Intel GPU device plugin: advertises gpu.intel.com/i915 on nuc-01 (Kaby Lake GT3 iGPU,
+# i915 driver, /dev/dri). Jellyfin requests one unit for QuickSync/VAAPI instead of
+# mounting /dev/dri by hostPath.
+# Node selection uses NFD's Intel VGA label (feature.node.kubernetes.io/pci-0300_8086).
+# sync-wave 4: after NFD (3), and BEFORE the apps wave (10). Jellyfin requests the resource,
+# so the plugin must be healthy before apps sync. At wave 11 that would deadlock: Jellyfin
+# Pending blocks wave 10, which blocks the plugin's wave 11.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: intel-gpu-plugin
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://intel.github.io/helm-charts
+    chart: intel-device-plugins-gpu
+    targetRevision: 0.37.3
+    helm:
+      releaseName: intel-gpu-plugin
+      valuesObject:
+        # One pod per device: the iGPU is shared by Jellyfin only.
+        sharedDevNum: 1
+        nodeSelector:
+          feature.node.kubernetes.io/pci-0300_8086.present: "true"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: intel-device-plugins
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

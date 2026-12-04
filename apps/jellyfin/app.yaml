@@ -296,6 +296,8 @@ spec:
             limits:
               cpu: 4000m
               memory: 8Gi
+              # Intel iGPU via the device plugin: /dev/dri/renderD128 is mounted for VAAPI/QSV.
+              gpu.intel.com/i915: "1"
           volumeMounts:
             - name: config
               mountPath: /config
@@ -305,8 +307,6 @@ spec:
               mountPath: /media
             - name: downloads
               mountPath: /downloads
-            - name: dri
-              mountPath: /dev/dri
             - name: transcode-bin
               mountPath: /opt/jellyfin-bin
               readOnly: true
@@ -339,9 +339,6 @@ spec:
           hostPath:
             path: /mnt/storage/downloads/
             type: Directory
-        - name: dri
-          hostPath:
-            path: /dev/dri
         - name: sso-config
           configMap:
             name: jellyfin-sso-config

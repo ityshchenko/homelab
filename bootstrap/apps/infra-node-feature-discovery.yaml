@@ -2,15 +2,15 @@
 # The NVIDIA device plugin uses feature.node.kubernetes.io/pci-10de.present to find GPUs.
 # nfd-worker runs on every node, including rockmachine (intermittent worker), so it
 # tolerates node-role.homelab/intermittent. Helm chart pinned, not a floating tag.
-# sync-wave 11: after the core waves. Nothing depends on it, and an unhealthy
-# wave blocks every later wave, so a labelling add-on must not sit early.
+# sync-wave 3: before the GPU plugins (NVIDIA 11, Intel 4), which select nodes by NFD
+# PCI labels. It must sit before the apps wave (10) so that its labels exist when apps need them.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: node-feature-discovery
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "11"
+    argocd.argoproj.io/sync-wave: "3"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
     # Argo adds these when the chart has post-delete hooks. Declared here so root
