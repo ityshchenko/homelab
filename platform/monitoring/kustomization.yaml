@@ -10,6 +10,8 @@ resources:
   - prometheusrule-temperatures.yaml
   # UPS alerts (BLUETTI via NUT): on battery, battery low.
   - prometheusrule-nut.yaml
+  # Availability alerts that exclude rockmachine (replaces chart TargetDown/KubeNode* rules).
+  - prometheusrule-rockmachine.yaml
 
 # grafana-admin credentials (break-glass local login) and grafana-oidc-secret
 # (Authentik OIDC client), SOPS-encrypted; KSOPS decrypts at build time.

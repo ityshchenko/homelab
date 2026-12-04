@@ -1,0 +1,46 @@
+# DCGM exporter: NVIDIA GPU metrics (utilization, VRAM, temperature, power, clocks) for
+# rockmachine's RTX 3060 Ti. The ServiceMonitor carries release=kube-prometheus-stack, which
+# the Prometheus serviceMonitorSelector requires. The pod pins to rockmachine and tolerates
+# the intermittent taint. It uses the nvidia runtime and does not request nvidia.com/gpu,
+# so it doesn't take the single GPU away from batch pods.
+# sync-wave 11: after the monitoring stack (wave 1) so the ServiceMonitor CRD exists.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dcgm-exporter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://nvidia.github.io/dcgm-exporter/helm-charts
+    chart: dcgm-exporter
+    targetRevision: 4.10.0
+    helm:
+      releaseName: dcgm-exporter
+      valuesObject:
+        runtimeClassName: nvidia
+        nodeSelector:
+          homelab/gpu: nvidia-3060ti
+        tolerations:
+          - key: node-role.homelab/intermittent
+            operator: Exists
+            effect: NoSchedule
+        serviceMonitor:
+          enabled: true
+          interval: 30s
+          scrapeTimeout: 25s
+          additionalLabels:
+            release: kube-prometheus-stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

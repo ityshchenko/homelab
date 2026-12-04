@@ -1,0 +1,51 @@
+# Availability alerts that ignore rockmachine (intermittent desktop, often powered off).
+#
+# The chart's TargetDown, KubeNodeNotReady and KubeNodeUnreachable are disabled in
+# bootstrap/apps/platform-monitoring.yaml (defaultRules.disabled). These rewrites
+# exclude rockmachine, and the other nodes alert as before.
+#
+# Trade-off: rockmachine's own availability is not alerted on. Its metrics and other
+# alerts still apply (node-exporter, kubelet, DCGM). If it needs to alert again, remove
+# the exclusion here, not the chart rule.
+#
+# rockmachine's address: 192.168.88.137 (instance "192.168.88.137:<port>").
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-rockmachine
+  namespace: monitoring
+  labels:
+    # Prometheus ruleSelector is matchLabels release=kube-prometheus-stack.
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab-rockmachine
+      rules:
+        - alert: TargetDown
+          # Same as the chart rule, with rockmachine's targets left out.
+          expr: 100 * (count(up{instance!~"192.168.88.137:.*"} == 0) BY (cluster, job, namespace, service) / count(up{instance!~"192.168.88.137:.*"}) BY (cluster, job, namespace, service)) > 10
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: One or more targets are down.
+            description: '{{ printf "%.4g" $value }}% of the {{ $labels.job }}/{{ $labels.service }} targets in {{ $labels.namespace }} namespace are down (rockmachine excluded).'
+        - alert: KubeNodeNotReady
+          expr: |-
+            kube_node_status_condition{job="kube-state-metrics",condition="Ready",status="true",node!="rockmachine"} == 0
+            and on (cluster, node)
+            kube_node_spec_unschedulable{job="kube-state-metrics"} == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Node is not ready.
+            description: '{{ $labels.node }} has been unready for more than 15 minutes on cluster {{ $labels.cluster }}.'
+        - alert: KubeNodeUnreachable
+          expr: (kube_node_spec_taint{job="kube-state-metrics",key="node.kubernetes.io/unreachable",effect="NoSchedule",node!="rockmachine"} unless ignoring(key,value) kube_node_spec_taint{job="kube-state-metrics",key=~"ToBeDeletedByClusterAutoscaler|cloud.google.com/impending-node-termination|aws-node-termination-handler/spot-itn"}) == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Node is unreachable.
+            description: '{{ $labels.node }} is unreachable and removed from the schedulers or evicted on cluster {{ $labels.cluster }}.'

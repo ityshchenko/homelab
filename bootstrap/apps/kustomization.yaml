@@ -16,6 +16,7 @@ resources:
   - platform-monitoring.yaml
   - platform-loki.yaml
   - platform-smartctl-exporter.yaml
+  - platform-dcgm-exporter.yaml
   - app-backups.yaml
   - app-home-assistant.yaml
   - app-mosquitto.yaml

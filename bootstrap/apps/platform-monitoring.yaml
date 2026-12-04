@@ -42,6 +42,12 @@ spec:
               kubeProxy: false
               kubeSchedulerAlerting: false
               kubeSchedulerRecording: false
+            # Rewritten in platform/monitoring/prometheusrule-rockmachine.yaml so
+            # rockmachine (intermittent, often off) does not raise these.
+            disabled:
+              TargetDown: true
+              KubeNodeNotReady: true
+              KubeNodeUnreachable: true
           # Single-node homelab: trim retention + resource footprint.
           prometheus:
             prometheusSpec:
