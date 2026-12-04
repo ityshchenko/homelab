@@ -97,6 +97,11 @@ kubectl --context homelab-cluster -n home-apps run nutprobe --rm -i --restart=Ne
 - **Login:** native OIDC against Authentik (`platform/authentik/blueprint-open-webui.yaml`, groups
   `open-webui-users` / `open-webui-admins`). Authentik is the only login: local password login and
   the login form are off, and the old local admin account was deleted. Add users to the Authentik groups in the UI.
+- **Slow first start after a tag change:** the new image's first start can take well over 30 min
+  while the server sits at `503 Loading model`. The startup probe then kills it (exit 137), and it
+  restarts. On the b12973 rollout, the third attempt loaded the cached model in about 2 min. The
+  first two attempts were not diagnosed. If the pod keeps restarting, check `kubectl -n home-apps logs deploy/llm`
+  and `kubectl -n home-apps get events`, and check GPU use on rockmachine with `nvidia-smi`.
 - **8 GB VRAM:** Qwen3-8B Q4_K_M with 8k context. Larger contexts or a second model won't fit.
 - **llama.cpp tag:** must support streaming tool calls. Open WebUI sends `tools` with `stream: true`.
   Older builds (b5343) fail with `Cannot use tools with stream`. The tag is pinned in `apps/llm/app.yaml`.
