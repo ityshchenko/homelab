@@ -106,5 +106,9 @@ kubectl --context homelab-cluster -n home-apps run nutprobe --rm -i --restart=Ne
   6 GB. 32k at f16 KV won't fit, and a second model won't either.
 - **llama.cpp tag:** must support streaming tool calls. Open WebUI sends `tools` with `stream: true`.
   Older builds (b5343) fail with `Cannot use tools with stream`. The tag is pinned in `apps/llm/app.yaml`.
-- **Keys:** no OpenRouter or Anthropic keys are configured yet. Add them in Open WebUI (or another
-  client), not in git.
+- **OpenRouter:** a second OpenAI-compatible connection (`https://openrouter.ai/api/v1`) in
+  `apps/open-webui/app.yaml`, set through `OPENAI_API_BASE_URLS` / `OPENAI_API_KEYS`. The key lives
+  in `apps/open-webui/secret.enc.yaml` as `OPENAI_API_KEY: "<local>;<openrouter key>"`. Connections
+  added only in the Open WebUI UI are lost on restart, because `ENABLE_PERSISTENT_CONFIG` is `false`.
+  Edit with `sops apps/open-webui/secret.enc.yaml`. Keep the two lists in the same order.
+- **Anthropic:** no key is configured yet.
