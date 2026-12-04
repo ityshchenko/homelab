@@ -1,14 +1,33 @@
-# Blueprint: passkey-first login for users who have a passkey registered.
+# Blueprint: login flow for passkey users, plus forced onboarding for everyone else.
 #
 # Stock default-authentication-flow is: identification -> password -> MFA validation.
-# This blueprint gates the password stage so it is SKIPPED for users that have a
-# WebAuthn device. A dedicated WebAuthn-only validation stage (order 25, user
-# verification required) then prompts for the passkey, and the stock MFA stage
-# (order 30, which also accepts TOTP/recovery codes) is skipped for those users.
-# Users without a passkey keep password + MFA, unchanged.
+# This blueprint rebuilds the path around one policy, "homelab-passkey-skips-password":
+#   True  = the user has NO WebAuthn device (onboarding path)
+#   False = the user HAS a WebAuthn device (passkey path)
 #
-# Safety: any error inside the expression falls back to showing the password stage,
-# so a bug here cannot lock everyone out. Keep the akadmin password as a break-glass.
+# Flow after this blueprint (default-authentication-flow):
+#   10  identification (username)                        all users
+#   20  password                                         no passkey only
+#   21  onboarding: set new password (prompt)            no passkey only
+#   22  onboarding: write new password to the user       no passkey only
+#   23  onboarding: register a passkey (WebAuthn setup)  no passkey only
+#   25  passkey-only validation (WebAuthn, UV required)  passkey users, and
+#                                                        no-passkey users right after 23
+#   30  stock MFA validation                             no passkey only; unreachable in
+#                                                        practice, because the user has
+#                                                        a passkey by the time it is reached
+#   100 login                                            all users
+#
+# Passkey user:     username -> passkey -> logged in.
+# New or reset user: username -> temporary password -> new password -> register passkey
+#                    -> passkey again to confirm -> logged in.
+#
+# Admin: create the user with a temporary password. To reset someone, delete their
+# WebAuthn devices and set a new temporary password. They are then onboarded again.
+#
+# Safety: a policy error at any gate fails toward the onboarding path (password and
+# passkey are both required), never toward skipping authentication. Keep the akadmin
+# password as a break-glass.
 #
 # Applied automatically by authentik on startup (mounted at /blueprints/custom/passkey/).
 apiVersion: v1
@@ -22,8 +41,8 @@ data:
     metadata:
       name: homelab-passkey-first
     entries:
-      # True = run the password stage (no passkey, or anything unexpected).
-      # False = skip it (user has a WebAuthn device).
+      # True = user has NO WebAuthn device (run password + onboarding).
+      # False = user has a WebAuthn device (skip password and onboarding).
       - model: authentik_policies_expression.expressionpolicy
         id: passkey-skips-password
         identifiers:
@@ -62,7 +81,153 @@ data:
           failure_result: true
           enabled: true
 
-      # --- Passkey-only second step -------------------------------------------
+      # --- Onboarding: forced password change ----------------------------------
+      # Runs for users without a passkey, right after the (temporary) password.
+      # The user must pick a new password that differs from the temporary one.
+
+      - model: authentik_stages_prompt.prompt
+        id: onboarding-field-password
+        identifiers:
+          field_key: password
+        attrs:
+          label: New password
+          type: password
+          required: true
+          placeholder: Choose a new password
+          order: 0
+
+      - model: authentik_stages_prompt.prompt
+        id: onboarding-field-password-repeat
+        identifiers:
+          field_key: password_repeat
+        attrs:
+          label: Repeat new password
+          type: password
+          required: true
+          placeholder: Repeat the new password
+          order: 1
+
+      - model: authentik_policies_password.passwordpolicy
+        id: onboarding-password-policy
+        identifiers:
+          name: homelab-onboarding-password-policy
+        attrs:
+          length_min: 12
+          error_message: The password must be at least 12 characters long.
+
+      - model: authentik_policies_expression.expressionpolicy
+        id: onboarding-password-not-temporary
+        identifiers:
+          name: homelab-onboarding-password-not-temporary
+        attrs:
+          expression: |
+            prompt_data = request.context.get("prompt_data") or {}
+            flow_plan = request.context.get("flow_plan")
+            pending_user = flow_plan.context.get("pending_user") if flow_plan else None
+            new_password = prompt_data.get("password")
+            if pending_user is not None and new_password and pending_user.check_password(new_password):
+                ak_message("The new password must be different from the temporary password.")
+                return False
+            return True
+
+      - model: authentik_stages_prompt.promptstage
+        id: onboarding-password-prompt
+        identifiers:
+          name: homelab-onboarding-password-prompt
+        attrs:
+          fields:
+            - !KeyOf onboarding-field-password
+            - !KeyOf onboarding-field-password-repeat
+          validation_policies:
+            - !KeyOf onboarding-password-policy
+            - !KeyOf onboarding-password-not-temporary
+
+      - model: authentik_stages_user_write.userwritestage
+        id: onboarding-password-write
+        identifiers:
+          name: homelab-onboarding-password-write
+        attrs:
+          create_users: false
+
+      - model: authentik_flows.flowstagebinding
+        id: onboarding-password-prompt-binding
+        identifiers:
+          order: 21
+          stage: !KeyOf onboarding-password-prompt
+          target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+        attrs:
+          re_evaluate_policies: true
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf onboarding-password-prompt-binding
+          policy: !KeyOf passkey-skips-password
+        attrs:
+          failure_result: true
+          enabled: true
+
+      - model: authentik_flows.flowstagebinding
+        id: onboarding-password-write-binding
+        identifiers:
+          order: 22
+          stage: !KeyOf onboarding-password-write
+          target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+        attrs:
+          re_evaluate_policies: true
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf onboarding-password-write-binding
+          policy: !KeyOf passkey-skips-password
+        attrs:
+          failure_result: true
+          enabled: true
+
+      # --- Onboarding: register a passkey --------------------------------------
+      # Any authenticator (Touch ID, Windows Hello, YubiKey, phone). User verification
+      # and a discoverable (resident) credential are required, to match the
+      # passkey-only validation stage at order 25.
+      - model: authentik_stages_authenticator_webauthn.authenticatorwebauthnstage
+        id: onboarding-webauthn-setup
+        identifiers:
+          name: homelab-onboarding-webauthn-setup
+        attrs:
+          user_verification: required
+          resident_key_requirement: required
+
+      - model: authentik_flows.flowstagebinding
+        id: onboarding-webauthn-setup-binding
+        identifiers:
+          order: 23
+          stage: !KeyOf onboarding-webauthn-setup
+          target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+        attrs:
+          re_evaluate_policies: true
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf onboarding-webauthn-setup-binding
+          policy: !KeyOf passkey-skips-password
+        attrs:
+          failure_result: true
+          enabled: true
+
+      # The same requirements for passkeys added later from Settings -> MFA Devices,
+      # so a device added there also passes the validation at order 25.
+      - model: authentik_stages_authenticator_webauthn.authenticatorwebauthnstage
+        identifiers:
+          name: default-authenticator-webauthn-setup
+        attrs:
+          user_verification: required
+          resident_key_requirement: required
+
+      # --- Passkey-only validation ---------------------------------------------
       # The stock MFA stage (order 30) accepts TOTP/static/SMS/etc. With the
       # password skipped that would let a passkey user sign in with a TOTP or
       # recovery code alone, which is weaker than a password. So passkey users get
@@ -78,8 +243,11 @@ data:
           not_configured_action: deny
           webauthn_user_verification: required
 
-      # Runs only when the user HAS a passkey (policy is negated). On policy error
-      # the stage is NOT run (failure_result false), falling back to password + MFA.
+      # Runs only when the user HAS a passkey (policy is negated). This also runs
+      # right after onboarding (23), because the policy is re-evaluated and the new
+      # passkey now exists. That is the "confirm with the token" step.
+      # On policy error the stage is NOT run (failure_result false), falling back
+      # to password + MFA.
       - model: authentik_flows.flowstagebinding
         id: passkey-only-binding
         identifiers:
@@ -100,7 +268,9 @@ data:
           failure_result: false
           enabled: true
 
-      # Stock MFA stage only for users WITHOUT a passkey (they still do password + MFA).
+      # Stock MFA stage only for users WITHOUT a passkey. In practice it is never
+      # reached by them, because onboarding (21-23) gives them a passkey first. It
+      # stays as a fallback in case the onboarding stages are removed.
       - model: authentik_flows.flowstagebinding
         id: passkey-first-mfa-binding
         identifiers:
