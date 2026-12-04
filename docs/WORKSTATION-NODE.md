@@ -134,9 +134,20 @@ the cluster join and the NUT setup are verified. They are, apart from NUT go-liv
 
 ## Secrets (sops)
 
-- rockmachine has its own software age key at `~/.config/sops/age/keys.txt` (mode 600).
-  Public key `age1c4ku4z7dfw77uucpgl9tkn2gnmj4r3x3xcsnjrs9pcxdfa50eenq9tvn8m`.
-  The private key stays on rockmachine.
+- rockmachine has its own software age key. Public key
+  `age1c4ku4z7dfw77uucpgl9tkn2gnmj4r3x3xcsnjrs9pcxdfa50eenq9tvn8m`. The private key stays
+  on rockmachine.
+- **At rest, the key is sealed to the TPM.** The plaintext `keys.txt` was removed. The
+  sealed copy is `~/.config/sops/age/keys.txt.cred`, made with
+  `systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=sops-age`. Empty PCRs mean
+  no PCR binding, so enabling Secure Boot later doesn't break unsealing. Only this
+  machine's TPM can unseal it.
+- Use it with `SOPS_AGE_KEY="$(sops-age-key)" sops -d FILE`. `~/.local/bin/sops-age-key`
+  runs `sudo systemd-creds decrypt`, because `/dev/tpmrm0` is owned by `tss` and the user
+  isn't in that group. Decryption was verified with `age`. The key is not a recipient of
+  any `*.enc.yaml` yet.
+- **Recovery:** if the TPM is cleared or the board is replaced, the key is lost. Only
+  rockmachine's recipient is affected, since the Mac and YubiKey stay as recipients.
 - It is added to `.sops.yaml` as the fourth recipient. Existing `*.enc.yaml` files don't
   have it until `sops updatekeys -y <file>` runs on each one, which needs Touch ID or the
   YubiKey. Until then rockmachine can't decrypt them. See `docs/SECRETS.md`.

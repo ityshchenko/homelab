@@ -6,8 +6,8 @@
 #   1. software key  - in-cluster only (`sops-age` secret for Argo CD / KSOPS)
 #   2. Secure Enclave - Touch ID on the admin Mac (age-plugin-se), daily driver
 #   3. YubiKey       - backup (age-plugin-yubikey, serial REDACTED-YUBIKEY-SERIAL)
-#   4. rockmachine   - software key in ~/.config/sops/age/keys.txt on rockmachine
-#                      (for decrypting on that host; not in the cluster)
+#   4. rockmachine   - software key, sealed to its TPM on rockmachine (keys.txt.cred;
+#                      see docs/WORKSTATION-NODE.md). For that host only; not in the cluster.
 # Encrypting needs only these public recipients (plugins on PATH, no hardware);
 # decrypting needs one private key. Identities live in ~/.config/sops/age/keys.txt.
 creation_rules:
