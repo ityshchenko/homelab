@@ -71,6 +71,17 @@ spec:
                   secretKeyRef:
                     name: open-webui-oidc-secret
                     key: clientSecret
+              # Node-RED OIDC client (SOPS secret in this namespace); read by blueprint-node-red.yaml.
+              - name: NODE_RED_OIDC_CLIENT_ID
+                valueFrom:
+                  secretKeyRef:
+                    name: node-red-oidc-secret
+                    key: clientId
+              - name: NODE_RED_OIDC_CLIENT_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: node-red-oidc-secret
+                    key: clientSecret
               # API token for the smb-sync service account; read by blueprint-smb.yaml.
               - name: SMB_SYNC_TOKEN
                 valueFrom:
@@ -105,6 +116,9 @@ spec:
               - name: authentik-blueprints-smb
                 configMap:
                   name: authentik-blueprint-smb
+              - name: authentik-blueprints-node-red
+                configMap:
+                  name: authentik-blueprint-node-red
             volumeMounts:
               - name: authentik-secrets
                 mountPath: /secrets
@@ -132,6 +146,9 @@ spec:
                 readOnly: true
               - name: authentik-blueprints-smb
                 mountPath: /blueprints/custom/smb
+                readOnly: true
+              - name: authentik-blueprints-node-red
+                mountPath: /blueprints/custom/node-red
                 readOnly: true
           server:
             replicas: 1

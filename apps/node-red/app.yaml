@@ -1,0 +1,202 @@
+# Node-RED: flow-based automation. Replaces n8n (apps/n8n), which is Enterprise-only for OIDC.
+#
+# Editor login: Authentik OIDC through Passport (passport-openidconnect), configured in
+# settings.js below. Access is limited to the Authentik application `node-red`
+# (group policy `node-red-admins`, platform/authentik/blueprint-node-red.yaml). Node-RED
+# itself does not check groups: it trusts Authentik to admit the user.
+#
+# Flows and credentials live in /data on a local-path volume on nuc-01 (the same
+# node-binding rule as mosquitto and zigbee2mqtt). Credentials are encrypted with
+# NODE_RED_CREDENTIAL_SECRET, which must never change once flows hold credentials.
+#
+# Webhooks: not configured yet. The public /webhook/ path will be added when its
+# workflows are rebuilt (see docs/AUTH.md, "App launcher", and the Node-RED notes).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: node-red-settings
+  namespace: home-apps
+data:
+  settings.js: |
+    const oidcIssuer = "https://auth-homelab.example.com/application/o/node-red/";
+    module.exports = {
+      uiPort: process.env.PORT || 1880,
+      // Encrypts credentials stored in flows_cred.json.
+      credentialSecret: process.env.NODE_RED_CREDENTIAL_SECRET,
+      flowFile: "flows.json",
+      // Editor login through Authentik (OIDC, confidential client).
+      adminAuth: {
+        type: "strategy",
+        strategy: {
+          name: "authentik",
+          label: "Sign in with Authentik",
+          icon: "fa-sign-in",
+          strategy: require("passport-openidconnect").Strategy,
+          options: {
+            issuer: oidcIssuer,
+            authorizationURL: "https://auth-homelab.example.com/application/o/authorize/",
+            tokenURL: "https://auth-homelab.example.com/application/o/token/",
+            userInfoURL: "https://auth-homelab.example.com/application/o/userinfo/",
+            clientID: process.env.NODE_RED_OIDC_CLIENT_ID,
+            clientSecret: process.env.NODE_RED_OIDC_CLIENT_SECRET,
+            callbackURL: "https://node-red-homelab.example.com/auth/strategy/callback",
+            scope: ["openid", "email", "profile"],
+            proxy: true,
+            verify: function (issuer, profile, done) {
+              done(null, { username: profile.username || profile.id });
+            }
+          }
+        },
+        users: function (user) {
+          const name = typeof user === "string" ? user : user.username;
+          return Promise.resolve({ username: name, permissions: "*" });
+        }
+      },
+      logging: {
+        console: { level: "info", metrics: false, audit: false }
+      }
+    };
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: node-red-data
+  namespace: home-apps
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: node-red
+  namespace: home-apps
+  labels:
+    app: node-red
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: node-red
+  template:
+    metadata:
+      labels:
+        app: node-red
+    spec:
+      # local-path data: pinned to nuc-01 (see the header).
+      nodeSelector:
+        kubernetes.io/hostname: nuc-01
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        # Install the OIDC strategy into /data/node_modules (settings.js requires it).
+        - name: install-oidc-strategy
+          image: nodered/node-red:5.0.10
+          command:
+            - sh
+            - -c
+            - cd /data && npm install --no-audit --no-fund --omit=dev passport-openidconnect@0.1.2
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: node-red
+          image: nodered/node-red:5.0.10
+          ports:
+            - name: http
+              containerPort: 1880
+              protocol: TCP
+          env:
+            - name: NODE_RED_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: node-red-secrets
+                  key: oidcClientId
+            - name: NODE_RED_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: node-red-secrets
+                  key: oidcClientSecret
+            - name: NODE_RED_CREDENTIAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: node-red-secrets
+                  key: credentialSecret
+            - name: TZ
+              value: Europe/Kyiv
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: settings
+              mountPath: /data/settings.js
+              subPath: settings.js
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: node-red-data
+        - name: settings
+          configMap:
+            name: node-red-settings
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-red
+  namespace: home-apps
+  labels:
+    app: node-red
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: node-red
+---
+# Editor and UI. No forward-auth: the app itself requires Authentik login (see above).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: node-red-ingress
+  namespace: home-apps
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - node-red-homelab.example.com
+      secretName: node-red-homelab-tls
+  rules:
+    - host: node-red-homelab.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: node-red
+                port:
+                  number: 80
