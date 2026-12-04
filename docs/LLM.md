@@ -4,7 +4,7 @@ Two home-apps workloads on the LLM stack, both in `home-apps`:
 
 | App | Leaf | Runs on | State |
 |---|---|---|---|
-| `llm` (llama.cpp CUDA, Qwen3-8B Q4_K_M, ctx 8192) | `apps/llm` | rockmachine only (NVIDIA, intermittent) | model cache in hostPath `/var/lib/llm-models` |
+| `llm` (llama.cpp CUDA, Qwen3-8B Q4_K_M, ctx 16384, q8_0 KV cache) | `apps/llm` | rockmachine only (NVIDIA, intermittent) | model cache in hostPath `/var/lib/llm-models` |
 | `llm-waker` (OpenAI-compatible proxy + Wake-on-LAN) | `apps/llm-waker` | nuc-01 (hostNetwork, power-outage tier) | none |
 | `open-webui` (chat UI) | `apps/open-webui` | nuc-01 (SATA disk) | Postgres `open_webui`; uploads/RAG in hostPath `/mnt/storage/open-webui` |
 
@@ -102,7 +102,8 @@ kubectl --context homelab-cluster -n home-apps run nutprobe --rm -i --restart=Ne
   restarts. On the b12973 rollout, the third attempt loaded the cached model in about 2 min. The
   first two attempts were not diagnosed. If the pod keeps restarting, check `kubectl -n home-apps logs deploy/llm`
   and `kubectl -n home-apps get events`, and check GPU use on rockmachine with `nvidia-smi`.
-- **8 GB VRAM:** Qwen3-8B Q4_K_M with 8k context. Larger contexts or a second model won't fit.
+- **8 GB VRAM:** Qwen3-8B Q4_K_M with 16k context and a q8_0 KV cache (flash attention on), using about
+  6 GB. 32k at f16 KV won't fit, and a second model won't either.
 - **llama.cpp tag:** must support streaming tool calls. Open WebUI sends `tools` with `stream: true`.
   Older builds (b5343) fail with `Cannot use tools with stream`. The tag is pinned in `apps/llm/app.yaml`.
 - **Keys:** no OpenRouter or Anthropic keys are configured yet. Add them in Open WebUI (or another
