@@ -8,6 +8,7 @@ resources:
 # Named secret-generator.yaml so CI detects this leaf as KSOPS-backed.
 generators:
   - secret-generator.yaml
+  - oidc-secret-generator.yaml
 
 # Replace the example.com placeholder with the real domain (tools/domain).
 transformers:

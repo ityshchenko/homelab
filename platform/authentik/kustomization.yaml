@@ -11,6 +11,7 @@ resources:
   - blueprint-passkey-first.yaml
   - blueprint-jellyfin.yaml
   - blueprint-grafana.yaml
+  - blueprint-open-webui.yaml
   - blueprint-smb.yaml
   - ldap-outpost.yaml
 
@@ -22,6 +23,7 @@ generators:
   - ldap-outpost-secret-generator.yaml
   - jellyfin-oidc-secret-generator.yaml
   - grafana-oidc-secret-generator.yaml
+  - open-webui-oidc-secret-generator.yaml
   - smb-sync-secret-generator.yaml
 
 # Replace the example.com placeholder with the real domain (tools/domain).

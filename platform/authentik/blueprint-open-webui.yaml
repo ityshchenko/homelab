@@ -1,0 +1,107 @@
+# Blueprint: confidential OIDC provider, application and access groups for Open WebUI.
+#
+# Open WebUI's OIDC login (apps/open-webui/app.yaml, generic OIDC provider "oidc") is a
+# CONFIDENTIAL client. client_id/client_secret come from the SOPS secret
+# `open-webui-oidc-secret` (this namespace), exposed as env vars to the authentik
+# server and worker (bootstrap/apps/platform-authentik.yaml global.env). The same
+# values also live in apps/open-webui/oidc-secret.enc.yaml, which Open WebUI uses.
+#
+# Access: only members of `open-webui-users` or `open-webui-admins` can log in. Open
+# WebUI maps the `groups` claim to roles (ENABLE_OAUTH_ROLE_MANAGEMENT): members of
+# `open-webui-admins` become admins, `open-webui-users` become normal users.
+#
+# Redirect URI (Open WebUI OIDC callback):
+#   https://chat-homelab.example.com/oauth/oidc/callback
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprint-open-webui
+  namespace: authentik
+data:
+  open-webui.yaml: |
+    version: 1
+    metadata:
+      name: homelab-open-webui-oidc
+    entries:
+      - model: authentik_core.group
+        id: open-webui-users-group
+        state: present
+        identifiers:
+          name: open-webui-users
+        attrs:
+          is_superuser: false
+
+      - model: authentik_core.group
+        id: open-webui-admins-group
+        state: present
+        identifiers:
+          name: open-webui-admins
+        attrs:
+          is_superuser: false
+
+      # Adds a `groups` claim (group names) when the client asks for scope `groups`.
+      - model: authentik_providers_oauth2.scopemapping
+        id: open-webui-groups-scope
+        state: present
+        identifiers:
+          name: homelab-open-webui-groups-scope
+        attrs:
+          scope_name: groups
+          description: Group names for Open WebUI role mapping
+          expression: |
+            return {"groups": [group.name for group in request.user.ak_groups.all()]}
+
+      - model: authentik_providers_oauth2.oauth2provider
+        id: open-webui-oidc-provider
+        state: present
+        identifiers:
+          client_id: !Env OPEN_WEBUI_OIDC_CLIENT_ID
+        attrs:
+          name: homelab-open-webui-oidc
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+          client_type: confidential
+          client_secret: !Env OPEN_WEBUI_OIDC_CLIENT_SECRET
+          redirect_uris:
+            - matching_mode: strict
+              url: https://chat-homelab.example.com/oauth/oidc/callback
+              redirect_uri_type: authorization
+          grant_types:
+            - authorization_code
+            - refresh_token
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+            - !KeyOf open-webui-groups-scope
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+
+      - model: authentik_core.application
+        id: open-webui-oidc-app
+        state: present
+        identifiers:
+          slug: open-webui
+        attrs:
+          name: Open WebUI
+          provider: !KeyOf open-webui-oidc-provider
+          meta_launch_url: https://chat-homelab.example.com
+
+      # Access policy: members of either group may log in.
+      - model: authentik_policies_expression.expressionpolicy
+        id: open-webui-access-policy
+        state: present
+        identifiers:
+          name: homelab-open-webui-access
+        attrs:
+          expression: |
+            return ak_is_group_member(request.user, name="open-webui-users") or ak_is_group_member(request.user, name="open-webui-admins")
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          order: 0
+          target: !KeyOf open-webui-oidc-app
+          policy: !KeyOf open-webui-access-policy
+        attrs:
+          enabled: true
+          failure_result: false
+          timeout: 30

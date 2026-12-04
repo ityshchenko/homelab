@@ -63,12 +63,47 @@ spec:
               value: "false"
             - name: WEBUI_URL
               value: https://chat-homelab.example.com
-            # Open sign-up, but new accounts stay pending until an admin approves them.
-            # The first account created becomes admin.
+            # Local self-sign-up is off now that the UI is public without forward-auth.
+            # Accounts come from Authentik (below). The existing local admin account
+            # stays as break-glass login (ENABLE_PASSWORD_AUTH is left on).
             - name: ENABLE_SIGNUP
-              value: "true"
+              value: "false"
             - name: DEFAULT_USER_ROLE
               value: pending
+            # Native OIDC against Authentik (blueprint: platform/authentik/blueprint-open-webui.yaml).
+            # Redirect URI: https://chat-homelab.example.com/oauth/oidc/callback
+            - name: ENABLE_OAUTH_SIGNUP
+              value: "true"
+            - name: OAUTH_PROVIDER_NAME
+              value: Authentik
+            - name: OPENID_PROVIDER_URL
+              value: https://auth-homelab.example.com/application/o/open-webui/.well-known/openid-configuration
+            - name: OAUTH_SCOPES
+              value: openid email profile groups
+            - name: OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-oidc-secret
+                  key: clientId
+            - name: OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-oidc-secret
+                  key: clientSecret
+            # Roles come from the Authentik `groups` claim. Users outside both groups are
+            # refused by the Authentik access policy before they reach Open WebUI.
+            - name: ENABLE_OAUTH_ROLE_MANAGEMENT
+              value: "true"
+            - name: OAUTH_ROLES_CLAIM
+              value: groups
+            - name: OAUTH_ALLOWED_ROLES
+              value: open-webui-users,open-webui-admins
+            - name: OAUTH_ADMIN_ROLES
+              value: open-webui-admins
+            # Do not auto-link an SSO login to an existing local account by email:
+            # an Authentik email is not proof of ownership of a local account.
+            - name: OAUTH_MERGE_ACCOUNTS_BY_EMAIL
+              value: "false"
           resources:
             requests:
               cpu: 100m
@@ -115,8 +150,7 @@ metadata:
   namespace: home-apps
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    # Behind Authentik SSO for now. Native OIDC (as Grafana and Jellyfin use) is a follow-up.
-    traefik.ingress.kubernetes.io/router.middlewares: home-apps-authentik-forward-auth@kubernetescrd
+    # No forward-auth: native OIDC (Authentik) is the login, like Grafana.
 spec:
   ingressClassName: traefik
   tls:

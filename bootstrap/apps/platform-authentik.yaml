@@ -60,6 +60,17 @@ spec:
                   secretKeyRef:
                     name: grafana-oidc-secret
                     key: clientSecret
+              # Open WebUI OIDC client (SOPS secret in this namespace); read by blueprint-open-webui.yaml.
+              - name: OPEN_WEBUI_OIDC_CLIENT_ID
+                valueFrom:
+                  secretKeyRef:
+                    name: open-webui-oidc-secret
+                    key: clientId
+              - name: OPEN_WEBUI_OIDC_CLIENT_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: open-webui-oidc-secret
+                    key: clientSecret
               # API token for the smb-sync service account; read by blueprint-smb.yaml.
               - name: SMB_SYNC_TOKEN
                 valueFrom:
@@ -88,6 +99,9 @@ spec:
               - name: authentik-blueprints-grafana
                 configMap:
                   name: authentik-blueprint-grafana
+              - name: authentik-blueprints-open-webui
+                configMap:
+                  name: authentik-blueprint-open-webui
               - name: authentik-blueprints-smb
                 configMap:
                   name: authentik-blueprint-smb
@@ -112,6 +126,9 @@ spec:
                 readOnly: true
               - name: authentik-blueprints-grafana
                 mountPath: /blueprints/custom/grafana
+                readOnly: true
+              - name: authentik-blueprints-open-webui
+                mountPath: /blueprints/custom/open-webui
                 readOnly: true
               - name: authentik-blueprints-smb
                 mountPath: /blueprints/custom/smb
