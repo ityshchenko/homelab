@@ -238,6 +238,11 @@ A standalone check of the decision logic is in the script's docstring.
 rockmachine (Ubuntu desktop, intermittent worker, see `docs/WORKSTATION-NODE.md`) uses
 the same upsmon setup as rpi5, plus the power-profile handler.
 
+**Status, 2026-12-04:** the packages, `nut-shutdown`, `nut-power-profile` and the tray
+script are installed. `/etc/default/nut-shutdown` has `DRY_RUN=1`. `/etc/nut/upsmon.conf`
+is **not written yet**, because it needs the upsmon password, so `nut-monitor` is not
+running. Go-live needs the password, an `upsc` check, and a simulated outage test.
+
 | Path | Mode | Content |
 |---|---|---|
 | `/etc/nut/nut.conf` | package default | `MODE=netclient` |

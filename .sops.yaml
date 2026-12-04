@@ -2,10 +2,12 @@
 # the k8s Secret payload fields (data / stringData) — metadata stays readable so
 # diffs and `kustomize build` remain meaningful.
 #
-# Three age recipients; ANY ONE private key can decrypt. See docs/SECRETS.md.
+# Four age recipients; ANY ONE private key can decrypt. See docs/SECRETS.md.
 #   1. software key  - in-cluster only (`sops-age` secret for Argo CD / KSOPS)
 #   2. Secure Enclave - Touch ID on the admin Mac (age-plugin-se), daily driver
 #   3. YubiKey       - backup (age-plugin-yubikey, serial REDACTED-YUBIKEY-SERIAL)
+#   4. rockmachine   - software key in ~/.config/sops/age/keys.txt on rockmachine
+#                      (for decrypting on that host; not in the cluster)
 # Encrypting needs only these public recipients (plugins on PATH, no hardware);
 # decrypting needs one private key. Identities live in ~/.config/sops/age/keys.txt.
 creation_rules:
@@ -14,4 +16,5 @@ creation_rules:
     age: >-
       age1h308cwuv92g72wuve4k8l6fclk8q3s733t4hxfuqykn2elsr4sxqz04g2h,
       age1se1q26vq8pfnuj0c9ux868824waagv7rwxzdfaph7gt9d0yjaffjxyq6ktl0rm,
-      age1yubikey1qgmecctm7ymancl0urhkyvkylccjlnnllzgnzsgp6xpvlwszxvsy2ksghay
+      age1yubikey1qgmecctm7ymancl0urhkyvkylccjlnnllzgnzsgp6xpvlwszxvsy2ksghay,
+      age1c4ku4z7dfw77uucpgl9tkn2gnmj4r3x3xcsnjrs9pcxdfa50eenq9tvn8m

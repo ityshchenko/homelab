@@ -1,8 +1,10 @@
 # Homelab
 
-GitOps-managed [k3s](https://k3s.io) homelab on two nodes: an Intel NUC
-(`nuc-01`, `192.168.88.7`, control-plane) and a Raspberry Pi 5 worker (`rpi5`,
-`192.168.88.42`). Smart-home + media services, exposed to the internet
+GitOps-managed [k3s](https://k3s.io) homelab on three nodes: an Intel NUC
+(`nuc-01`, `192.168.88.7`, control-plane), a Raspberry Pi 5 worker (`rpi5`,
+`192.168.88.42`), and an intermittent Ubuntu desktop worker (`rockmachine`,
+RTX 3060 Ti, tainted, batch only; see [docs/WORKSTATION-NODE.md](docs/WORKSTATION-NODE.md)).
+Smart-home + media services, exposed to the internet
 through a Cloudflare Tunnel as `*-homelab.example.com`.
 
 The repository is the source of truth. **[Argo CD](https://argo-cd.readthedocs.io)**
@@ -15,6 +17,7 @@ reconciles the cluster to match `main`; secrets are committed encrypted with
 | -------- | ----------------- | ------ | ------------------- | ------------------------------------------------- |
 | `nuc-01` | NUC7i5BNH         | amd64  | control-plane       | 32 GB RAM, NVMe 1 TB (`/`), SATA 2 TB (`/mnt/storage`) |
 | `rpi5`   | Raspberry Pi 5    | arm64  | worker              | 8 GB RAM, 256 GB NVMe, `192.168.88.42`, no `eno2`. Joined 2026-11-29; placement in [docs/RPI-NODE.md](docs/RPI-NODE.md). |
+| `rockmachine` | Ryzen 7 3700X desktop | amd64 | intermittent worker (tainted) | 62 GB RAM, RTX 3060 Ti (`nvidia.com/gpu`), 10GbE, `192.168.88.137`. Often off; batch only. Joined 2026-12-04; see [docs/WORKSTATION-NODE.md](docs/WORKSTATION-NODE.md). |
 
 Two NICs on the NUC: `eno1` (1 GbE, core `192.168.88.0/24`: k8s, management,
 Cloudflare tunnel) and `eno2` (2.5 GbE, VLAN 2 `192.168.2.0/24`, `192.168.2.65`:

@@ -7,14 +7,19 @@ consume them. Argo CD decrypts them at sync time via the KSOPS plugin.
 
 ## The age keys
 
-Every `*.enc.yaml` is encrypted to **three recipients** (listed in
-[`.sops.yaml`](../.sops.yaml)); **any one** private key can decrypt:
+Every `*.enc.yaml` is encrypted to the recipients listed in
+[`.sops.yaml`](../.sops.yaml); **any one** private key can decrypt:
 
 | Recipient | Private key lives in | Role |
 | --- | --- | --- |
 | `age1h308cwuv…` (software) | in-cluster `sops-age` secret (`argocd` ns) | Argo CD / KSOPS; rotatable |
 | `age1se1q26vq8pf…` (Secure Enclave) | the admin Mac's Secure Enclave, Touch ID | daily driver |
 | `age1yubikey1qgmecct…` (YubiKey, serial REDACTED-YUBIKEY-SERIAL, PIV slot 1) | the YubiKey, PIN once + touch | backup / recovery |
+| `age1c4ku4z7d…` (rockmachine software key) | `~/.config/sops/age/keys.txt` on rockmachine only (mode 600) | decrypt on rockmachine; not in the cluster |
+
+The rockmachine key was added to `.sops.yaml` on 2026-12-04. Existing files get it only
+after `sops updatekeys -y <file>` is run on each `*.enc.yaml` (needs Touch ID or the
+YubiKey). Until then, rockmachine can't decrypt them.
 
 Only **decrypting** needs the hardware/private key. **Encrypting** (and
 `sops edit`, `updatekeys`) uses just the public recipients, but needs the plugin
