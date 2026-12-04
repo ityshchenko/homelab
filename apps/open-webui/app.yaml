@@ -114,6 +114,18 @@ spec:
             # of truth now, so UI-only settings are not kept across restarts.
             - name: ENABLE_PERSISTENT_CONFIG
               value: "false"
+            # Knowledge tools (query/search/grep_knowledge_files). Default is False, which
+            # shows users "restricted". Admins always have access.
+            - name: USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ACCESS
+              value: "true"
+            # Web search for "find info online". DuckDuckGo needs no API key. Each model
+            # also needs web search and built-in tools enabled in its Capabilities (UI).
+            - name: ENABLE_WEB_SEARCH
+              value: "true"
+            - name: WEB_SEARCH_ENGINE
+              value: duckduckgo
+            - name: USER_PERMISSIONS_FEATURES_WEB_SEARCH
+              value: "true"
           resources:
             requests:
               cpu: 100m
