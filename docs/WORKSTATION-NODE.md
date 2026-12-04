@@ -157,6 +157,21 @@ the cluster join and the NUT setup are verified. They are, apart from NUT go-liv
 - Verified: `SOPS_AGE_KEY="$(sops-age-key)" sops -d apps/nut/secret.enc.yaml` decrypts on
   rockmachine. The output went to /dev/null and wasn't printed.
 
+## Monitoring
+
+- **Host metrics:** node-exporter and the kubelet are scraped at `192.168.88.137`.
+- **GPU metrics:** the DCGM exporter (`bootstrap/apps/platform-dcgm-exporter.yaml`, chart
+  4.10.0) runs on rockmachine with the nvidia runtime. It doesn't request `nvidia.com/gpu`,
+  so batch pods keep the single GPU. It exports `DCGM_FI_DEV_GPU_UTIL_RATIO`,
+  `DCGM_FI_DEV_GPU_TEMP_CELSIUS`, `DCGM_FI_DEV_BOARD_POWER_WATTS`, `DCGM_FI_DEV_FB_USED_BYTES`
+  and others. Profiling counters (`DCGM_FI_PROF_*`) are skipped because the consumer card
+  doesn't support them.
+- **Availability alerts:** the chart's `TargetDown`, `KubeNodeNotReady` and
+  `KubeNodeUnreachable` are disabled in `platform-monitoring.yaml`. The rewrites in
+  `platform/monitoring/prometheusrule-rockmachine.yaml` exclude rockmachine, so the other
+  nodes still alert. **Trade-off:** rockmachine's own outages aren't alerted on. Its
+  metrics and the other alerts still apply.
+
 ## Verification checklist
 
 - `nvidia-smi` lists the RTX 3060 Ti: **done**.
