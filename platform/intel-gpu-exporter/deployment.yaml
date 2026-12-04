@@ -1,0 +1,97 @@
+# Intel iGPU exporter (nuc-01). Runs intel_gpu_top -J and serves the samples on :9111.
+#
+# Access: it requests one gpu.intel.com/i915 share, so the device plugin mounts
+# /dev/dri into it (the plugin runs sharedDevNum 2 so Jellyfin and the exporter each get
+# one). It adds CAP_PERFMON for the i915 perf counters, and is NOT privileged. If the
+# counters can't be opened with CAP_PERFMON alone, the fallback is privileged: true, with
+# a /dev/dri hostPath instead of the device share (documented in docs/WORKSTATION-NODE.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intel-gpu-exporter
+  labels:
+    app: intel-gpu-exporter
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: intel-gpu-exporter
+  template:
+    metadata:
+      labels:
+        app: intel-gpu-exporter
+    spec:
+      nodeSelector:
+        feature.node.kubernetes.io/pci-0300_8086.present: "true"
+      containers:
+        - name: exporter
+          # Official Ubuntu image. intel-gpu-tools and python3 are installed at start (apt, ~30s).
+          image: ubuntu:24.04
+          command:
+            - sh
+            - -c
+            - >-
+              apt-get update -qq &&
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends intel-gpu-tools python3 >/dev/null &&
+              exec python3 -u /app/exporter.py
+          ports:
+            - name: metrics
+              containerPort: 9111
+          securityContext:
+            capabilities:
+              add:
+                - PERFMON
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 128Mi
+              gpu.intel.com/i915: "1"
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          volumeMounts:
+            - name: script
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: intel-gpu-exporter-script
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intel-gpu-exporter
+  labels:
+    app: intel-gpu-exporter
+spec:
+  selector:
+    app: intel-gpu-exporter
+  ports:
+    - name: metrics
+      port: 9111
+      targetPort: metrics
+---
+# release=kube-prometheus-stack is what the Prometheus serviceMonitorSelector requires.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: intel-gpu-exporter
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: intel-gpu-exporter
+  endpoints:
+    - port: metrics
+      interval: 15s
+      scrapeTimeout: 10s

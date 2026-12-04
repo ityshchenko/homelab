@@ -24,8 +24,8 @@ spec:
     helm:
       releaseName: intel-gpu-plugin
       valuesObject:
-        # One pod per device: the iGPU is shared by Jellyfin only.
-        sharedDevNum: 1
+        # Two shares per iGPU: one for Jellyfin, one for the Intel GPU exporter (monitoring).
+        sharedDevNum: 2
         nodeSelector:
           feature.node.kubernetes.io/pci-0300_8086.present: "true"
   destination:

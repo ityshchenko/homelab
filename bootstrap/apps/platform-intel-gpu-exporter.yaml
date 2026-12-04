@@ -1,0 +1,29 @@
+# Intel iGPU exporter (nuc-01): GPU engine busy %, frequency, power, RC6 from intel_gpu_top.
+# Source: platform/intel-gpu-exporter (Deployment, Service, ServiceMonitor, script ConfigMap).
+# sync-wave 11: needs the ServiceMonitor CRD (monitoring, wave 1) and the Intel GPU plugin
+# (wave 5) for its gpu.intel.com/i915 share. Nothing else depends on it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: intel-gpu-exporter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ityshchenko/homelab
+    targetRevision: main
+    path: platform/intel-gpu-exporter
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

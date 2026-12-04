@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Intel iGPU exporter for nuc-01. Deployed by bootstrap/apps/platform-intel-gpu-exporter.yaml
+# into the monitoring namespace.
+namespace: monitoring
+
+resources:
+  - deployment.yaml
+
+configMapGenerator:
+  - name: intel-gpu-exporter-script
+    files:
+      - exporter.py
