@@ -95,3 +95,7 @@ spec:
     - port: metrics
       interval: 15s
       scrapeTimeout: 10s
+      # Node name on every series, so dashboards can split the Intel iGPU by host.
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

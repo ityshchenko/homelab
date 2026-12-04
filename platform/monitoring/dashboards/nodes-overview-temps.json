@@ -346,7 +346,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hottest CPU sensor per host. Alerts: NUC >85 warn / >95 crit, RPi5 >75 warn / >82 crit.",
+      "description": "Hottest CPU sensor per host. Alerts: NUC >85 warn / >95 crit, RPi5 >75 warn / >82 crit. rockmachine reads the AMD Tctl sensor.",
       "fieldConfig": {
         "defaults": {
           "unit": "celsius",
@@ -407,12 +407,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (instance) (node_hwmon_temp_celsius{chip=~\"platform_coretemp.*\"} or node_thermal_zone_temp{type=\"cpu-thermal\"})",
-          "legendFormat": "{{instance}}",
+          "expr": "max by (instance) (node_hwmon_temp_celsius{chip=~\"platform_coretemp.*\"} or node_thermal_zone_temp{type=\"cpu-thermal\"} or node_hwmon_temp_celsius{chip=\"pci0000:00_0000:00:18_3\", sensor=\"temp1\"}) * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info)",
+          "legendFormat": "{{nodename}}",
           "refId": "A"
         }
       ],
-      "title": "CPU Temperature (NUC coretemp / RPi5 cpu-thermal)",
+      "title": "CPU Temperature (NUC coretemp / RPi5 cpu-thermal / rockmachine k10temp)",
       "type": "timeseries"
     },
     {
@@ -481,8 +481,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (instance) (node_thermal_zone_temp{type=\"pch_skylake\"})",
-          "legendFormat": "{{instance}}",
+          "expr": "max by (instance) (node_thermal_zone_temp{type=\"pch_skylake\"}) * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info)",
+          "legendFormat": "{{nodename}}",
           "refId": "A"
         }
       ],
@@ -555,12 +555,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (instance) (node_hwmon_temp_celsius{chip=~\"nvme.*\", sensor=\"temp1\"})",
-          "legendFormat": "{{instance}}",
+          "expr": "max by (instance) (node_hwmon_temp_celsius{chip=~\"nvme.*\", sensor=\"temp1\"}) * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info)",
+          "legendFormat": "{{nodename}}",
           "refId": "A"
         }
       ],
-      "title": "NVMe SSD Temperature",
+      "title": "NVMe SSD Temperature (nuc-01, RPi5, rockmachine)",
       "type": "timeseries"
     },
     {
@@ -634,7 +634,455 @@
           "refId": "A"
         }
       ],
-      "title": "SATA SSD Temperature (smartctl)",
+      "title": "SATA SSD Temperature (smartctl, nuc-01)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "RTX 3060 Ti die temperature from DCGM. The Intel iGPU on nuc-01 exposes no temperature to intel_gpu_top, so it isn't shown.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 57
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "asTable": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (hostname) (DCGM_FI_DEV_GPU_TEMP_CELSIUS)",
+          "legendFormat": "{{hostname}}",
+          "refId": "A"
+        }
+      ],
+      "title": "GPU Temperature (NVIDIA, rockmachine)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 65
+      },
+      "id": 12,
+      "panels": [],
+      "title": "GPU",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "NVIDIA: share of time the GPU ran kernels (DCGM). Intel: busy % per engine on nuc-01 (Render/3D, Video, Blitter, VideoEnhance).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 66
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "asTable": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "100 * max by (hostname) (DCGM_FI_DEV_GPU_UTIL_RATIO)",
+          "legendFormat": "NVIDIA {{hostname}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (node, engine) (intel_gpu_engine_busy_percent)",
+          "legendFormat": "Intel {{node}} {{engine}}",
+          "refId": "B"
+        }
+      ],
+      "title": "GPU Utilization (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Actual GPU clock on nuc-01 from intel_gpu_top. Idle is low, and it rises under load.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "MHz",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 66
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "asTable": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (node) (intel_gpu_frequency_mhz{type=\"actual\"})",
+          "legendFormat": "Intel {{node}} actual",
+          "refId": "A"
+        }
+      ],
+      "title": "Intel iGPU Clock (MHz)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Board power for the RTX 3060 Ti (DCGM). Intel iGPU GPU and package power on nuc-01 (intel_gpu_top).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 74
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "asTable": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (hostname) (DCGM_FI_DEV_BOARD_POWER_WATTS)",
+          "legendFormat": "NVIDIA {{hostname}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (node, domain) (intel_gpu_power_watts)",
+          "legendFormat": "Intel {{node}} {{domain}}",
+          "refId": "B"
+        }
+      ],
+      "title": "GPU Power (W)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Framebuffer used and total on the RTX 3060 Ti (DCGM).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 74
+      },
+      "id": 16,
+      "options": {
+        "legend": {
+          "asTable": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (hostname) (DCGM_FI_DEV_FB_USED_BYTES)",
+          "legendFormat": "{{hostname}} used",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (hostname) (DCGM_FI_DEV_FB_CAPACITY_BYTES)",
+          "legendFormat": "{{hostname}} total",
+          "refId": "B"
+        }
+      ],
+      "title": "NVIDIA GPU Memory (bytes)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "RC6 residency on nuc-01: how much of the time the GPU was power-gated. 100 means idle.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 82
+      },
+      "id": 17,
+      "options": {
+        "legend": {
+          "asTable": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (node) (intel_gpu_rc6_percent)",
+          "legendFormat": "Intel {{node}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Intel iGPU RC6 Idle (%)",
       "type": "timeseries"
     }
   ],
@@ -681,8 +1129,8 @@
     "to": "now"
   },
   "timezone": "utc",
-  "title": "Kubernetes / Compute Resources / Nodes Overview (Temperatures)",
+  "title": "Kubernetes / Compute Resources / Nodes Overview (Temperatures & GPU)",
   "uid": "nodes-overview-temps",
   "id": null,
-  "version": 1
+  "version": 2
 }
