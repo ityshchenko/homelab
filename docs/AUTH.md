@@ -154,8 +154,8 @@ live in the blueprints:
 | Home Assistant | `homeassistant` | `blueprint-homeassistant.yaml` | `homeassistant-users` / `homeassistant-admins` (policy) |
 | Open WebUI | `open-webui` | `blueprint-open-webui.yaml` | `open-webui-users` / `open-webui-admins` (policy) |
 | Homelab dashboard | `homelab-dashboard` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
-| qBittorrent | `qbittorrent` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
-| Zigbee2MQTT | `zigbee2mqtt` | `blueprint-forward-auth.yaml` | all authenticated users (forward-auth) |
+| qBittorrent | `qbittorrent` | `blueprint-forward-auth.yaml` | `qbittorrent-users` / `authentik Admins` (policy, own provider) |
+| Zigbee2MQTT | `zigbee2mqtt` | `blueprint-forward-auth.yaml` | `zigbee2mqtt-users` / `authentik Admins` (policy, own provider) |
 | Node-RED | `node-red` | `blueprint-node-red.yaml` | `node-red-admins` (policy) |
 
 **Forward-auth entries have no provider.** Their access is still enforced by the
@@ -170,8 +170,10 @@ link. It doesn't add access control.
 - Forward-auth: add an entry to `blueprint-forward-auth.yaml` (no provider).
 - Also add the app to the `SERVICES` list in `apps/dashboard/index.html`.
 
-If you want per-app access control for a forward-auth app, that needs its own
-provider and policy. Don't change the shared `homelab-forward-auth` provider for it.
+Per-app access control for a forward-auth app takes its own `forward_single` provider, with a
+policy bound to the application. qBittorrent and Zigbee2MQTT are done this way. The outpost matches the
+exact host first, so the per-app provider wins over the domain-wide one. Don't change the shared
+`homelab-forward-auth` provider for it.
 
 ## Grafana SSO configuration
 
