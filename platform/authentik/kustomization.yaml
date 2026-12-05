@@ -13,6 +13,7 @@ resources:
   - blueprint-grafana.yaml
   - blueprint-open-webui.yaml
   - blueprint-node-red.yaml
+  - blueprint-vaultwarden.yaml
   - blueprint-smb.yaml
   - ldap-outpost.yaml
 
@@ -26,6 +27,7 @@ generators:
   - grafana-oidc-secret-generator.yaml
   - open-webui-oidc-secret-generator.yaml
   - node-red-oidc-secret-generator.yaml
+  - vaultwarden-oidc-secret-generator.yaml
   - smb-sync-secret-generator.yaml
 
 # Replace the example.com placeholder with the real domain (tools/domain).

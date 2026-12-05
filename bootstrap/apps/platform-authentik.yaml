@@ -82,6 +82,17 @@ spec:
                   secretKeyRef:
                     name: node-red-oidc-secret
                     key: clientSecret
+              # Vaultwarden OIDC client (SOPS secret in this namespace); read by blueprint-vaultwarden.yaml.
+              - name: VAULTWARDEN_OIDC_CLIENT_ID
+                valueFrom:
+                  secretKeyRef:
+                    name: vaultwarden-oidc-secret
+                    key: clientId
+              - name: VAULTWARDEN_OIDC_CLIENT_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: vaultwarden-oidc-secret
+                    key: clientSecret
               # API token for the smb-sync service account; read by blueprint-smb.yaml.
               - name: SMB_SYNC_TOKEN
                 valueFrom:
@@ -119,6 +130,9 @@ spec:
               - name: authentik-blueprints-node-red
                 configMap:
                   name: authentik-blueprint-node-red
+              - name: authentik-blueprints-vaultwarden
+                configMap:
+                  name: authentik-blueprint-vaultwarden
             volumeMounts:
               - name: authentik-secrets
                 mountPath: /secrets
@@ -149,6 +163,9 @@ spec:
                 readOnly: true
               - name: authentik-blueprints-node-red
                 mountPath: /blueprints/custom/node-red
+                readOnly: true
+              - name: authentik-blueprints-vaultwarden
+                mountPath: /blueprints/custom/vaultwarden
                 readOnly: true
           server:
             replicas: 1
