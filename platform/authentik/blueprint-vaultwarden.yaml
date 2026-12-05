@@ -30,6 +30,21 @@ data:
         attrs:
           is_superuser: false
 
+      # Authentik's default email scope always returns email_verified=false, and Vaultwarden
+      # rejects logins with unverified email. This custom scope returns email_verified=true for
+      # this provider only (the managed scope-email is not used here). Trust: any Authentik user
+      # with an email set can log in, and SSO_SIGNUPS_MATCH_EMAIL links by that email.
+      - model: authentik_providers_oauth2.scopemapping
+        id: vaultwarden-email-scope
+        state: present
+        identifiers:
+          name: homelab-vaultwarden-email-scope
+        attrs:
+          scope_name: email
+          description: Email with email_verified for Vaultwarden
+          expression: |
+            return {"email": request.user.email, "email_verified": True}
+
       - model: authentik_providers_oauth2.oauth2provider
         id: vaultwarden-oidc-provider
         state: present
@@ -50,7 +65,7 @@ data:
             - refresh_token
           property_mappings:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
-            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            - !KeyOf vaultwarden-email-scope
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
           signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
 
