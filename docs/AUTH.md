@@ -137,7 +137,7 @@ stage is kept only as a fallback.
 | SMB (samba)    | app password  | n/a          | Members of `smb-users` sign in with an Authentik app password `smb-<username>`, synced by a sidecar. See the SMB section. |
 | Open WebUI     | yes (OIDC)    | **no**       | Native OIDC (`oidc` provider) against Authentik, confidential client. Access limited to `open-webui-users` / `open-webui-admins`; `open-webui-admins` → admin role. Local password login and self-sign-up are off; Authentik is the only login. Blueprint `platform/authentik/blueprint-open-webui.yaml`, secret `open-webui-oidc-secret` (both namespaces). |
 | Node-RED       | yes (OIDC)    | **no**       | Passport OIDC (`openidconnect`) against Authentik, confidential client, with the editor UI at `node-red-homelab`. Access limited to `node-red-admins` (policy). Blueprint `platform/authentik/blueprint-node-red.yaml`, secret `node-red-oidc-secret` (both namespaces). |
-| Vaultwarden    | yes (OIDC)    | **no**       | Vaultwarden SSO (`SSO_*`) against Authentik, confidential client, at `vaultwarden-homelab`. Access limited to `vaultwarden-users` (policy). The master password still protects the vault (`SSO_ONLY` is off). Blueprint `platform/authentik/blueprint-vaultwarden.yaml`, secret `vaultwarden-oidc-secret` (both namespaces). |
+| Vaultwarden    | yes (OIDC)    | **no**       | Vaultwarden SSO (`SSO_*`) against Authentik, confidential client, at `vaultwarden-homelab`. Access limited to `vaultwarden-users` (policy). `SSO_ONLY` is on, so email/password login is disabled. The master password still protects the vault. Blueprint `platform/authentik/blueprint-vaultwarden.yaml`, secret `vaultwarden-oidc-secret` (both namespaces). |
 
 ## App launcher (Authentik Application Dashboard)
 

@@ -18,7 +18,9 @@
 #
 # Login: Authentik OIDC (SSO_*) for the Bitwarden web vault and clients, gated by the Authentik
 # application `vaultwarden` (group `vaultwarden-users`, platform/authentik/blueprint-vaultwarden.yaml).
-# The master password still protects the vault, so SSO_ONLY stays false.
+# SSO_ONLY=true: email/master-password login is disabled, so every login goes through Authentik.
+# The master password still encrypts the vault. The admin page (/admin, ADMIN_TOKEN) is the only
+# local path left, for recovery if Authentik is down.
 #
 # Admin page: /admin, protected by ADMIN_TOKEN (plain random value in the SOPS secret).
 apiVersion: apps/v1
@@ -83,6 +85,8 @@ spec:
             - name: SIGNUPS_ALLOWED
               value: "false"
             - name: SSO_ENABLED
+              value: "true"
+            - name: SSO_ONLY
               value: "true"
             - name: SSO_AUTHORITY
               value: https://auth-homelab.example.com/application/o/vaultwarden/
