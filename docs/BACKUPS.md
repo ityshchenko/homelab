@@ -115,6 +115,16 @@ former `backup-onedrive.yaml` CronJob was removed in commit `61f1b2e`.
 - Home Assistant's OneDrive credentials — held by the native HA integration, not
   in git or the cluster.
 
+## Known gaps
+
+- **Vaultwarden attachments, Sends and icon cache** are on an `emptyDir` in
+  `apps/vaultwarden/app.yaml`. A reschedule to another node (for example rpi5 down,
+  pod moves to nuc-01) drops them. The vault itself (accounts, ciphers, folders)
+  is in the `vaultwarden` database on the Authentik Postgres primary, which is
+  covered by the nuc-01 restic job (the PVC is local-path on nuc-01). The fix is a
+  storage backend that follows the pod, which doesn't exist yet. Until then, don't
+  rely on file attachments in the vault.
+
 ## Restore drill
 
 Test restore end-to-end at least once: pick a non-critical PVC, restore it to

@@ -1,0 +1,174 @@
+# Vaultwarden: Bitwarden-compatible password manager.
+#
+# Storage: the vault (accounts, ciphers, folders) lives in the `vaultwarden` database on the
+# Authentik Postgres pair (platform/authentik/postgres, see FAILOVER.md), so the pod needs no
+# PVC and can run on any node. The primary is on nuc-01; if nuc-01 is down, the vault is
+# down until the standby is promoted.
+#
+# Placement: prefers rpi5 (weight 100), but has no hard pin, so it falls back to nuc-01 (or any
+# other node) when rpi5 is unavailable. Tolerations for unreachable/not-ready are shortened to
+# 30s so a dead node fails over in about a minute instead of the default 5 minutes.
+#
+# NOT persisted: attachments, Sends and the icon cache live in /data, which is an emptyDir.
+# They are lost when the pod is rescheduled to another node. Only the database and the RSA key
+# survive a move. See docs/BACKUPS.md ("Known gaps") for the gap.
+#
+# RSA key: /data/rsa_key.pem comes from the SOPS secret (vaultwarden-secrets). A stable key keeps
+# clients logged in across reschedules.
+#
+# Login: Authentik OIDC (SSO_*) for the Bitwarden web vault and clients, gated by the Authentik
+# application `vaultwarden` (group `vaultwarden-users`, platform/authentik/blueprint-vaultwarden.yaml).
+# The master password still protects the vault, so SSO_ONLY stays false.
+#
+# Admin page: /admin, protected by ADMIN_TOKEN (plain random value in the SOPS secret).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vaultwarden
+  namespace: home-apps
+  labels:
+    app: vaultwarden
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vaultwarden
+  template:
+    metadata:
+      labels:
+        app: vaultwarden
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - rpi5
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: vaultwarden
+          image: vaultwarden/server:1.37.5
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            - name: DOMAIN
+              value: https://vaultwarden-homelab.example.com
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-secrets
+                  key: databaseUrl
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-secrets
+                  key: adminToken
+            # Accounts come only through SSO (Authentik group gate), not the open signup form.
+            - name: SIGNUPS_ALLOWED
+              value: "false"
+            - name: SSO_ENABLED
+              value: "true"
+            - name: SSO_AUTHORITY
+              value: https://auth-homelab.example.com/application/o/vaultwarden/
+            - name: SSO_SCOPES
+              value: "email profile"
+            - name: SSO_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-secrets
+                  key: oidcClientId
+            - name: SSO_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-secrets
+                  key: oidcClientSecret
+            - name: TZ
+              value: Europe/Kyiv
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /alive
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: rsa-key
+              mountPath: /data/rsa_key.pem
+              subPath: rsa_key.pem
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: rsa-key
+          secret:
+            secretName: vaultwarden-secrets
+            items:
+              - key: rsa_key.pem
+                path: rsa_key.pem
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vaultwarden
+  namespace: home-apps
+  labels:
+    app: vaultwarden
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: vaultwarden
+---
+# Public (Cloudflare Tunnel -> Traefik). No forward-auth: Bitwarden clients can't pass it.
+# Login is the Authentik SSO flow plus the vault master password.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vaultwarden-ingress
+  namespace: home-apps
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - vaultwarden-homelab.example.com
+      secretName: vaultwarden-homelab-tls
+  rules:
+    - host: vaultwarden-homelab.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: vaultwarden
+                port:
+                  number: 80

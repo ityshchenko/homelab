@@ -35,6 +35,7 @@ resources:
   - app-searxng.yaml
   - app-open-webui.yaml
   - app-node-red.yaml
+  - app-vaultwarden.yaml
 
 # Replace the example.com placeholder with the real domain (tools/domain).
 transformers:
