@@ -95,6 +95,17 @@ Rated: 2.4 kW AC output, 2.3 kWh battery. The dashboard hardcodes these: the loa
 scales to 2400 W, the consumption graph draws a line at 2400 W, and "Stored energy" is
 `battery.charge / 100 × 2.3`. If the hardware changes, update those in `ups-nut.json`.
 
+Time estimates (top row of the dashboard, under the status stats). All three use the
+net battery flow `N = grid_w + solar_w − ac_out_w` (5 min average, positive = charging):
+
+- **Net battery power:** `N`.
+- **Time to empty (on battery):** `(SoC − 10) % × 2.3 kWh ÷ (−N)`. It is shown only while
+  `N < 0`, and it stops at 10% because that is the `LB` shutdown point.
+- **Time to full (charging):** `(100 − SoC) % × 2.3 kWh ÷ N`. It is shown only while `N > 0`.
+
+These are linear estimates. They ignore conversion losses, the battery's charge curve
+(charging slows near 100%) and load changes, so treat them as rough guides.
+
 Power metrics (dashboard "Homelab / UPS", rows at the bottom):
 
 | Metric | Source | Meaning |
@@ -102,6 +113,7 @@ Power metrics (dashboard "Homelab / UPS", rows at the bottom):
 | `network_ups_tools_ups_realpower` | poller `ac_out_w` | AC output in W: what the house draws (consumption) |
 | `network_ups_tools_input_grid_realpower` | poller `grid_w` | grid input in W: AC charging |
 | `network_ups_tools_input_solar_realpower` | poller `solar_w` | PV input in W |
+| `network_ups_tools_input_frequency` | poller `grid_hz` | mains frequency in Hz (0 = no grid); 0.1 Hz resolution |
 
 The exporter only publishes variables in `--nut.vars_enable` (its default list has
 none of these), so a new NUT variable needs adding there too. The "Consumed / Charged
